@@ -56,14 +56,14 @@
     <string name="pending_count">%1$d queued</string>
     <string name="needs_approval">needs approval</string>
     <string name="new_reply">new reply</string>
-    <string name="update_available">ccc update: %1$d new commit(s)</string>
+    <string name="update_available">Update %1$s is available</string>
+    <string name="update_available_any">An update is available</string>
     <string name="update_button">Update</string>
     <string name="update_title">Update ccc</string>
     <string name="update_do">Update now</string>
     <string name="update_android">The Android app changed too — it comes as a new release.</string>
-    <string name="update_confirm_hint">ccc pulls the new commits and restarts. Interactive conversations keep running.</string>
+    <string name="update_confirm_hint">ccc installs the new version and restarts. Interactive conversations keep running.</string>
     <string name="update_notification_title">ccc update available</string>
-    <string name="update_notification_text">%1$d new commit(s) on origin/main</string>
     <string name="app_downloading">Downloading…</string>
     <string name="app_update_button">Download and install</string>
     <string name="app_install_failed">The app could not be installed: %1$s</string>

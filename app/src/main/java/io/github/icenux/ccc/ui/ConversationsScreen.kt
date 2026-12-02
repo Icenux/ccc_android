@@ -312,7 +312,7 @@ private fun ConversationList(
 
 /** What may need you above the lists: who waits, a new ccc, a new app. (The usage limits are in the side menu.) */
 private fun LazyListScope.banners(state: HomeState, newVersion: AppRelease?, actions: ConversationsActions, appUpdate: AppUpdateState) {
-    state.status?.update?.takeIf { it.available }?.let { update ->
+    state.status?.pendingUpdate?.let { update ->
         item(key = "update") { UpdateBanner(update, actions.applyUpdate) }
     }
     newVersion?.let { release ->
@@ -425,7 +425,7 @@ private fun UpdateBanner(update: UpdateInfo, onUpdate: () -> Unit) {
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.update_available, update.behind), color = CccColors.Waiting,
+                Text(update.offered?.let { stringResource(R.string.update_available, it) } ?: stringResource(R.string.update_available_any), color = CccColors.Waiting,
                     fontWeight = FontWeight.Bold)
                 if (update.android) {
                     Text(stringResource(R.string.update_android), style = MaterialTheme.typography.bodySmall, color = CccColors.Title)
@@ -441,7 +441,6 @@ private fun UpdateBanner(update: UpdateInfo, onUpdate: () -> Unit) {
             text = {
                 Column {
                     update.commits.forEach { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
-                    if (update.behind > update.commits.size) Text("…", color = CccColors.Muted)
                     Spacer(Modifier.height(8.dp))
                     val reason = update.reason?.takeIf { !update.canApply }
                     if (reason != null) Text(reason, color = CccColors.Error)

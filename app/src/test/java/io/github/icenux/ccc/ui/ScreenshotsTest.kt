@@ -107,9 +107,8 @@ open class ScreenshotsTest {
     @Test
     fun updateBanner() = shot("update", "shop-api") {
         val update = UpdateInfo(
-            available = true, behind = 3, remoteHead = "a1b2c3d", android = true, canApply = true,
-            commits = listOf("a1b2c3d Add rate limiting to the orders API", "9f8e7d6 Fix the login redirect",
-                "5c4b3a2 Dashboard: git state"),
+            available = true, behind = 1, remoteHead = "0.9.0", version = "0.9.0", installed = "0.8.1", canApply = true,
+            commits = listOf("- Rate limiting for the orders API", "- Fixed the login redirect", "- Dashboard: git state"),
         )
         val status = home.status!!.copy(update = update, androidBuild = 6)
         shell(HomeTab.CONVERSATIONS) {
