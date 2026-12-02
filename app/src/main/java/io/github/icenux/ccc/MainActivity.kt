@@ -61,7 +61,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import io.github.icenux.ccc.data.Language
-import io.github.icenux.ccc.ui.SearchScreen
 import io.github.icenux.ccc.ui.SetupContent
 import io.github.icenux.ccc.ui.SetupScreen
 import io.github.icenux.ccc.ui.theme.CccTheme
@@ -277,16 +276,17 @@ private fun App(model: AppViewModel) {
             sessions = sessions,
             appUpdate = appUpdate,
             routines = routines,
+            search = search,
             actions = ConversationsActions(
                 open = { model.open(Screen.Conversation(it)) },
                 openQueue = { model.open(Screen.ConversationDetail(it)) },
                 openTasks = { model.open(Screen.Tasks(it)) },
                 addTask = model::addTaskTo,
-                approvals = { model.open(Screen.Approvals) },
+                decide = model::decide,
                 settings = { model.open(Screen.CccSettings) },
                 new = { model.open(Screen.NewConversation) },
                 refresh = model::pullToRefresh,
-                search = { model.open(Screen.Search) },
+                search = model::search,
                 tab = model::showTab,
                 filter = model::setFilter,
                 filterState = model::toggleFilterState,
@@ -482,13 +482,6 @@ private fun App(model: AppViewModel) {
                 drafts = model.drafts,
             )
         }
-        Screen.Search -> SearchScreen(
-            state = search,
-            snackbar = snackbar,
-            onBack = model::back,
-            onSearch = model::search,
-            onOpen = { model.open(Screen.Conversation(it)) },
-        )
         Screen.Approvals -> ApprovalsScreen(
             permissions = home.permissions,
             snackbar = snackbar,

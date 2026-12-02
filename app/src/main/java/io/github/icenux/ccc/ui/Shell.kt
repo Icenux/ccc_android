@@ -88,7 +88,7 @@ fun destOf(screen: Screen, tab: HomeTab): Dest = when (screen) {
         HomeTab.CONVERSATIONS, HomeTab.ARCHIVE -> Dest.CHATS
         HomeTab.TASKS, HomeTab.SESSIONS -> Dest.MORE
     }
-    is Screen.Conversation, is Screen.ConversationDetail, is Screen.SubagentRuns, is Screen.SubagentRunDetail, Screen.Search -> Dest.CHATS
+    is Screen.Conversation, is Screen.ConversationDetail, is Screen.SubagentRuns, is Screen.SubagentRunDetail -> Dest.CHATS
     Screen.Analytics -> Dest.ANALYTICS
     else -> Dest.MORE
 }

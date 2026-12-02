@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
 import io.github.icenux.ccc.data.GitState
+import io.github.icenux.ccc.data.Permission
 import io.github.icenux.ccc.ui.theme.CccFonts
 import io.github.icenux.ccc.ui.theme.effects
 import androidx.compose.material3.Icon
@@ -106,11 +107,13 @@ import io.github.icenux.ccc.ui.theme.CccColors
 /** What the list can do, besides showing [HomeState]. */
 class ConversationsActions(
     val open: (Int) -> Unit,
-    val approvals: () -> Unit,
+    /** An approval decided in the bell's window (permission, "allow" / "always" / "deny"). */
+    val decide: (Permission, String) -> Unit,
     val settings: () -> Unit,
     val new: () -> Unit,
     val refresh: () -> Unit,
-    val search: () -> Unit,
+    /** The text of the search window, as typed. */
+    val search: (String) -> Unit,
     val tab: (HomeTab) -> Unit,
     val filter: (String) -> Unit,
     val filterState: (Char) -> Unit,
@@ -150,24 +153,30 @@ fun ConversationsScreen(
     sessions: List<LiveSession>? = null,
     appUpdate: AppUpdateState = AppUpdateState(),
     routines: Routines? = null,
+    search: SearchState = SearchState(),
 ) {
     var groupMenu by remember { mutableStateOf<String?>(null) }
+    // The search and the bell open a window at the top, not a screen of their own (#85).
+    var popup by remember { mutableStateOf<HomePopup?>(null) }
+    val openSearch = { popup = HomePopup.SEARCH }
+    val openBell = { popup = HomePopup.APPROVALS }
     var newTask by remember { mutableStateOf(false) }
     var cardMenu by remember { mutableStateOf<Conversation?>(null) }
     val onCardMenu: (Conversation) -> Unit = { cardMenu = it }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             when (state.tab) {
-                HomeTab.DASHBOARD -> DashboardHeader(state, actions)
+                HomeTab.DASHBOARD -> DashboardHeader(state, openSearch, openBell)
                 HomeTab.CONVERSATIONS, HomeTab.ARCHIVE -> HudHeader(
                     stringResource(if (state.tab == HomeTab.ARCHIVE) R.string.archive else R.string.conversations),
                     stringResource(R.string.conversations_count, if (state.tab == HomeTab.ARCHIVE) state.archived.size else state.conversations.size),
                 ) {
-                    FrameIconButton(actions.search) { Icon(Icons.Filled.Search, stringResource(R.string.search), tint = CccColors.Cyan) }
-                    ApprovalsBell(state, actions)
+                    FrameIconButton(openSearch) { Icon(Icons.Filled.Search, stringResource(R.string.search), tint = CccColors.Cyan) }
+                    ApprovalsBell(state, openBell)
                 }
                 HomeTab.TASKS -> QueueHeader(state) { actions.tab(HomeTab.DASHBOARD) }
-                HomeTab.SESSIONS -> HudHeader(stringResource(R.string.live_sessions), sessions?.let { stringResource(R.string.sessions_count, it.size) })
+                HomeTab.SESSIONS -> HudHeader(stringResource(R.string.live_sessions), sessions?.let { stringResource(R.string.sessions_count, it.size) },
+                    onBack = { actions.tab(HomeTab.DASHBOARD) })
             }
             OfflineBanner(state)
             PullToRefreshBox(
@@ -199,11 +208,24 @@ fun ConversationsScreen(
     groupMenu?.let { name -> GroupDialog(name, actions, onClose = { groupMenu = null }) }
     cardMenu?.let { conversation -> CardMenuDialog(conversation, actions, onClose = { cardMenu = null }) }
     if (newTask) NewTaskDialog(state.conversations, onClose = { newTask = false }, onAdd = actions.addTask)
+    when (popup) {
+        HomePopup.SEARCH -> {
+            val close = { popup = null; actions.search("") }
+            SearchPopup(search, actions.search, onOpen = { close(); actions.open(it) }, onDismiss = close)
+        }
+        HomePopup.APPROVALS -> ApprovalsPopup(
+            state.permissions, actions.decide,
+            onOpen = { popup = null; actions.open(it) }, onDismiss = { popup = null },
+        )
+        null -> Unit
+    }
 }
 
+private enum class HomePopup { SEARCH, APPROVALS }
+
 @Composable
-private fun ApprovalsBell(state: HomeState, actions: ConversationsActions) {
-    FrameIconButton(actions.approvals) {
+private fun ApprovalsBell(state: HomeState, onClick: () -> Unit) {
+    FrameIconButton(onClick) {
         BadgedBox(badge = {
             if (state.permissions.isNotEmpty()) Badge(containerColor = CccColors.Red) { Text(state.permissions.size.toString()) }
         }) { Icon(Icons.Filled.Notifications, stringResource(R.string.approvals), tint = CccColors.Dim) }
@@ -239,10 +261,10 @@ private fun OfflineBanner(state: HomeState) {
 
 /** The Dashboard's top: its title, the search and the bell with the approvals. (The daemon's state is in the side menu.) */
 @Composable
-private fun DashboardHeader(state: HomeState, actions: ConversationsActions) {
+private fun DashboardHeader(state: HomeState, onSearch: () -> Unit, onBell: () -> Unit) {
     HudHeader(stringResource(R.string.dashboard)) {
-        FrameIconButton(actions.search) { Icon(Icons.Filled.Search, stringResource(R.string.search), tint = CccColors.Cyan) }
-        ApprovalsBell(state, actions)
+        FrameIconButton(onSearch) { Icon(Icons.Filled.Search, stringResource(R.string.search), tint = CccColors.Cyan) }
+        ApprovalsBell(state, onBell)
     }
 }
 
