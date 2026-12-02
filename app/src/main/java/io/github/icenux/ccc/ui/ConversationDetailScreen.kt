@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
@@ -55,16 +57,19 @@ class DetailActions(
     val back: () -> Unit,
     val chat: () -> Unit,
     val goal: () -> Unit,
-    val subagents: () -> Unit,
     val openRun: (io.github.icenux.ccc.data.SubagentRun) -> Unit,
     val decide: (Permission, String) -> Unit,
     /** The queue page (#83). */
     val tasks: TasksActions,
+    /** The page shown now: going back to the overview comes back to it. */
+    val pageShown: (Int) -> Unit = {},
 )
 
-/** The two pages of a conversation's overview, one beside the other (#83): a swipe goes between them. */
+/** The pages of a conversation's overview, one beside the other (#83, #86): a swipe goes between them. */
 internal const val PAGE_CONVERSATION = 0
 internal const val PAGE_QUEUE = 1
+internal const val PAGE_SUBAGENTS = 2
+private const val PAGES = 3
 
 /**
  * A conversation at a glance: its state and numbers, what waits for you and what changed; beside it (a swipe
@@ -77,6 +82,7 @@ fun ConversationDetailScreen(
     overview: Overview?,
     subagentRuns: io.github.icenux.ccc.data.SubagentRuns?,
     tasks: io.github.icenux.ccc.data.Tasks?,
+    runs: RunsState?,
     snackbar: SnackbarHostState,
     actions: DetailActions,
     firstPage: Int = PAGE_CONVERSATION,
@@ -88,11 +94,15 @@ fun ConversationDetailScreen(
                 ShimmerBlock(Modifier.padding(16.dp), height = 120.dp)
                 return@Column
             }
-            val pager = rememberPagerState(initialPage = firstPage) { 2 }
+            val pager = rememberPagerState(initialPage = firstPage) { PAGES }
             val scope = rememberCoroutineScope()
+            LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(actions.pageShown) }
+            val summary = (runs?.runs ?: subagentRuns)?.summary
             DetailTabs(
                 page = pager.targetPage,
                 pending = tasks?.tasks?.size ?: conversation.pending,
+                subagents = summary?.total ?: 0,
+                running = summary?.running ?: 0,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
             ) { page ->
                 // The lit Conversation tab opens the chat itself, as before; otherwise the tab turns the page.
@@ -100,8 +110,11 @@ fun ConversationDetailScreen(
                 else scope.launch { pager.animateScrollToPage(page) }
             }
             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { page ->
-                if (page == PAGE_QUEUE) QueuePage(tasks, actions.tasks)
-                else OverviewPage(conversation, permissions, overview, subagentRuns, actions)
+                when (page) {
+                    PAGE_QUEUE -> QueuePage(tasks, actions.tasks)
+                    PAGE_SUBAGENTS -> SubagentsPage(runs, actions.openRun)
+                    else -> OverviewPage(conversation, permissions, overview, subagentRuns, actions)
+                }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -194,7 +207,6 @@ private fun OverviewPage(
                 }
             }
         }
-        subagentsSection(subagentRuns, actions.subagents, actions.openRun)
         if (overview != null) overviewItems(overview)
         else conversation.git?.takeIf { it.added > 0 || it.removed > 0 || it.branch != null }?.let { git ->
             item(key = "changes") {
@@ -233,11 +245,11 @@ private fun DetailStat(value: String, label: String, modifier: Modifier, color: 
 }
 
 /**
- * Conversation | Queue: the lit one is the page shown (a swipe turns it too); the lit Conversation opens the chat.
- * The Queue tab carries how many tasks wait.
+ * Conversation | Queue | Subagents: the lit one is the page shown (a swipe turns it too); the lit Conversation opens
+ * the chat. Queue carries how many tasks wait, Subagents how many runs there are and a dot while one runs.
  */
 @Composable
-private fun DetailTabs(page: Int, pending: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+private fun DetailTabs(page: Int, pending: Int, subagents: Int, running: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     Row(
         modifier.fillMaxWidth().height(48.dp).clip(shape).background(CccColors.Surface, shape).border(1.dp, CccColors.Line, shape).padding(4.dp),
@@ -246,6 +258,7 @@ private fun DetailTabs(page: Int, pending: Int, modifier: Modifier = Modifier, o
         listOf(
             PAGE_CONVERSATION to stringResource(R.string.nav_chats),
             PAGE_QUEUE to stringResource(R.string.detail_tab_queue) + pending.takeIf { it > 0 }?.let { " $it" }.orEmpty(),
+            PAGE_SUBAGENTS to stringResource(R.string.runs_title) + subagents.takeIf { it > 0 }?.let { " $it" }.orEmpty(),
         ).forEach { (index, label) ->
             val on = index == page
             val background by animateColorAsState(if (on) CccColors.Cyan else Color.Transparent, tween(200), label = "detail-tab")
@@ -258,7 +271,14 @@ private fun DetailTabs(page: Int, pending: Int, modifier: Modifier = Modifier, o
                     .clickable { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) CccColors.Background else CccColors.Dim)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (index == PAGE_SUBAGENTS && running > 0) {
+                        GlowDot(if (on) CccColors.Background else CccColors.Amber, size = 6.dp)
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) CccColors.Background else CccColors.Dim,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

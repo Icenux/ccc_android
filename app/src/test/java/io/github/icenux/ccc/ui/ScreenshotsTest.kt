@@ -184,8 +184,8 @@ open class ScreenshotsTest {
 
     @Test
     fun tasks() = shot("tasks", "admin endpoints") {
-        shell(HomeTab.CONVERSATIONS, Screen.ConversationDetail(1, queue = true)) {
-            ConversationDetailScreen(home.conversations.first(), emptyList(), overviewSample, null, tasksState.tasks, SnackbarHostState(),
+        shell(HomeTab.CONVERSATIONS, Screen.ConversationDetail(1, PAGE_QUEUE)) {
+            ConversationDetailScreen(home.conversations.first(), emptyList(), overviewSample, null, tasksState.tasks, null, SnackbarHostState(),
                 detailActions, firstPage = PAGE_QUEUE)
         }
     }
@@ -230,7 +230,10 @@ open class ScreenshotsTest {
 
     @Test
     fun subagent_runs() = shot("subagent_runs", "Find usages") {
-        SubagentRunsScreen("shop-api", RunsState(1, runs = runsSample), {}, {})
+        shell(HomeTab.CONVERSATIONS, Screen.ConversationDetail(1, PAGE_SUBAGENTS)) {
+            ConversationDetailScreen(home.conversations.first(), emptyList(), overviewSample, runsSample, tasksState.tasks,
+                RunsState(1, runs = runsSample), SnackbarHostState(), detailActions, firstPage = PAGE_SUBAGENTS)
+        }
     }
 
     @Test
@@ -385,7 +388,7 @@ open class ScreenshotsTest {
     @Test
     fun conversationDetail() = shot("conversation_detail", "pytest -q tests/api") {
         shell(HomeTab.CONVERSATIONS, Screen.ConversationDetail(1)) {
-            ConversationDetailScreen(home.conversations.first(), listOf(permission), overviewSample, null, tasksState.tasks,
+            ConversationDetailScreen(home.conversations.first(), listOf(permission), overviewSample, null, tasksState.tasks, null,
                 SnackbarHostState(), detailActions)
         }
     }
@@ -555,7 +558,7 @@ open class ScreenshotsTest {
         )
 
         val runsSample = io.github.icenux.ccc.data.SubagentRuns(
-            io.github.icenux.ccc.data.SubagentSummary(total = 3, running = 1, errors = 0, spanMs = 423_000, tokens = 186_400),
+            io.github.icenux.ccc.data.SubagentSummary(total = 4, running = 1, errors = 1, spanMs = 423_000, tokens = 190_600),
             listOf(
                 io.github.icenux.ccc.data.SubagentRun("a1", kind = "Explore", description = "Find usages of the API client", status = "done",
                     started = "2026-10-22T10:00:00Z", ended = "2026-10-22T10:02:10Z", durationMs = 130_000, tokens = 52_000, toolCount = 14, model = "haiku"),
@@ -569,6 +572,8 @@ open class ScreenshotsTest {
                     )),
                 io.github.icenux.ccc.data.SubagentRun("a3", parentId = "a1", kind = "Explore", description = "Check the callers in the app", status = "running",
                     started = "2026-10-22T10:01:00Z", durationMs = 70_000, tokens = 36_000, toolCount = 5, model = "haiku", depth = 2),
+                io.github.icenux.ccc.data.SubagentRun("a4", parentId = "a3", kind = "general-purpose", description = "Read the payment module", status = "error",
+                    started = "2026-10-22T10:01:20Z", durationMs = 25_000, tokens = 4_200, toolCount = 3, model = "haiku", depth = 3),
             ),
         )
 
@@ -622,7 +627,7 @@ open class ScreenshotsTest {
             launchPresets = listOf("Quick fix", "Review"),
         )
         val tasksActions = TasksActions({ _, _ -> }, { _, _, _ -> }, {}, { _, _ -> }, {}, {})
-        val detailActions = DetailActions({}, {}, {}, {}, {}, { _, _ -> }, tasksActions)
+        val detailActions = DetailActions({}, {}, {}, {}, { _, _ -> }, tasksActions)
 
         val tasksState = TasksState(1, Tasks(paused = false, autoContinue = true, tasks = listOf(
             Task(9, "Add rate limiting to the admin endpoints too"),

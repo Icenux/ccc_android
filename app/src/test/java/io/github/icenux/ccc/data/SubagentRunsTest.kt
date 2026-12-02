@@ -16,6 +16,36 @@ class SubagentRunsTest {
     }
 
     @Test
+    fun treeRowsCarryTheLinesAndWhatIsAboveThem() {
+        val runs = listOf(run("a"), run("b", "a"), run("c"), run("d", "b"), run("e", "a"))
+        val rows = SubagentTimeline.treeRows(runs)
+        assertEquals(listOf("a", "b", "d", "e", "c"), rows.map { it.run.id })
+        assertEquals(listOf("├─ ", "│  ├─ ", "│  │  └─ ", "│  └─ ", "└─ "), rows.map { it.prefix })
+        assertEquals(listOf("a", "b"), rows[2].ancestors)
+        assertEquals(listOf(true, true, false, false, false), rows.map { it.hasChildren })
+    }
+
+    @Test
+    fun ticksAreRoundTimesFarEnoughApart() {
+        val zone = java.time.ZoneOffset.UTC
+        // 7 minutes over 500 dp: a minute's step, HH:MM, from the first whole minute after the start.
+        val axis = Axis(java.time.Instant.parse("2026-11-01T14:26:38Z"), 7 * 60_000L)
+        val ticks = SubagentTimeline.ticks(axis, 500f, zone)
+        assertEquals(listOf("14:27", "14:28", "14:29", "14:30", "14:31", "14:32", "14:33"), ticks.map { it.label })
+        assertEquals(22f / 420f, ticks.first().at, 0.001f)
+        // 40 seconds over 400 dp: a 10 s step, with seconds.
+        val short = SubagentTimeline.ticks(Axis(java.time.Instant.parse("2026-11-01T10:00:03Z"), 40_000L), 400f, zone)
+        assertEquals(listOf("10:00:10", "10:00:20", "10:00:30", "10:00:40"), short.map { it.label })
+    }
+
+    @Test
+    fun theAxisReachesTheLastEnd() {
+        val axis = SubagentTimeline.axis(listOf(run("a", ms = 50_000), run("b", start = "10:00:25", ms = 75_000)))!!
+        assertEquals(java.time.Instant.parse("2026-11-01T10:00:00Z"), axis.start)
+        assertEquals(100_000L, axis.spanMs)
+    }
+
+    @Test
     fun barsShareOneAxisAndOverlapWhenRunsDid() {
         val bars = SubagentTimeline.bars(listOf(run("a", ms = 50_000), run("b", start = "10:00:25", ms = 75_000)))
         assertEquals(0f, bars.getValue("a").from, 0.001f)
