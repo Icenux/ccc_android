@@ -13,6 +13,16 @@ class Settings(context: Context) {
     val token: String get() = prefs.getString(TOKEN, "").orEmpty()
     val configured: Boolean get() = server.isNotBlank() && token.isNotBlank()
 
+    /**
+     * Every ccc this phone is signed in to (#80); [server] / [token] are the one in use. A phone from before
+     * the list has just its one server in it.
+     */
+    val servers: List<SavedServer>
+        get() {
+            val saved = Servers.decode(prefs.getString(SERVERS, null))
+            return if (configured && saved.none { it.sameAs(server) }) Servers.put(saved, SavedServer(server, token)) else saved
+        }
+
     /** Notifications while the app is closed (the watch service). */
     var notifications: Boolean
         get() = prefs.getBoolean(NOTIFICATIONS, false)
@@ -63,23 +73,36 @@ class Settings(context: Context) {
         get() = prefs.getStringSet(SHOWN, emptySet()).orEmpty().toSet()
         set(value) = prefs.edit().putStringSet(SHOWN, value).apply()
 
+    /** Use [server] with [token] from now on; it is kept in [servers] too (in the place of the same ccc). */
     fun save(server: String, token: String) {
-        prefs.edit().putString(SERVER, server.trim()).putString(TOKEN, token.trim()).apply()
+        val list = Servers.put(servers, SavedServer(server.trim(), token.trim()))
+        prefs.edit().putString(SERVER, server.trim()).putString(TOKEN, token.trim()).putString(SERVERS, Servers.encode(list)).apply()
     }
 
+    /** Forget a server that isn't the one in use. */
+    fun forget(server: String) {
+        prefs.edit().putString(SERVERS, Servers.encode(Servers.remove(servers, server))).apply()
+    }
+
+    /**
+     * Sign out of the server in use: it is forgotten, with what belonged to it (notifications, alerts shown);
+     * the other servers stay, and the app's own choices too.
+     */
     fun clear() {
+        val others = Servers.remove(servers, server)
         // The language is the app's own choice, not part of the connection: it stays.
         val language = language
         val effects = effects
         val enterSends = enterSends
         val swipeTabs = swipeTabs
         prefs.edit().clear().putString(LANGUAGE, language).putBoolean(EFFECTS, effects).putBoolean(ENTER_SENDS, enterSends)
-            .putBoolean(SWIPE_TABS, swipeTabs).apply()
+            .putBoolean(SWIPE_TABS, swipeTabs).putString(SERVERS, Servers.encode(others)).apply()
     }
 
     private companion object {
         const val SERVER = "server"
         const val TOKEN = "token"
+        const val SERVERS = "servers"
         const val NOTIFICATIONS = "notifications"
         const val NOTIFICATIONS_ASKED = "notifications_asked"
         const val ALERT_KINDS = "alert_kinds"

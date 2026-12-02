@@ -549,4 +549,12 @@
     <string name="run_no_result">No result yet.</string>
     <string name="run_no_steps">No steps yet.</string>
     <string name="run_step_nested">→ subagent</string>
+    <string name="servers">Servers</string>
+    <string name="servers_hint">The ccc computers this phone is signed in to. Tap one to switch to it.</string>
+    <string name="server_add">Add server</string>
+    <string name="server_in_use">in use</string>
+    <string name="server_switch">tap to switch</string>
+    <string name="server_forget">Forget</string>
+    <string name="server_forget_title">Forget the server?</string>
+    <string name="server_forget_text">%1$s is removed from this phone and the phone is signed out there.</string>
 </resources>

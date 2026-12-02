@@ -380,6 +380,18 @@ class MoreModel(
     /** So an earlier visit's values aren't shown while the current ones load. */
     fun clearSettings() { _settings.value = null }
 
+    /** Another ccc is in use now (#80): nothing of the one before may be shown. */
+    fun forgetServer() {
+        closeTerminal()
+        _agents.value = null
+        _routines.value = null
+        _subagents.value = SubagentsState()
+        _sessions.value = null
+        _analytics.value = null
+        _settings.value = null
+        _notes.value = NotesState()
+    }
+
     fun loadSettings() = go { api -> _settings.value = api.settings() }
 
     fun changeSettings(changes: Map<String, JsonElement>, done: String) = go { api ->

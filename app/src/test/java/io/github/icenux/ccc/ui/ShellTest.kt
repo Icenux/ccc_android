@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -22,7 +24,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
-class SwipeTabsTest {
+class ShellTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -74,5 +76,39 @@ class SwipeTabsTest {
         compose.waitForIdle()
         assertEquals(emptyList<Screen>(), screens)
         assertEquals(emptyList<HomeTab>(), tabs)
+    }
+
+    @Test
+    fun `the menu's top switches to another server and adds one (#80)`() {
+        val servers = listOf(
+            io.github.icenux.ccc.data.SavedServer("computer.tailnet.ts.net", "t1"),
+            io.github.icenux.ccc.data.SavedServer("https://workstation.tailnet.ts.net:8443", "t2"),
+        )
+        val switched = mutableListOf<io.github.icenux.ccc.data.SavedServer>()
+        var added = 0
+        compose.setContent {
+            AppShell(
+                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD), "computer.tailnet.ts.net", null,
+                    notifications = false, effects = false, servers = servers),
+                ShellActions(tab = {}, screen = {}, notifications = {}, effects = {},
+                    switchServer = { switched += it }, addServer = { added++ }),
+            ) { Box(Modifier.fillMaxSize()) }
+        }
+        val app = compose.activity
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.more)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("computer.tailnet.ts.net").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("workstation.tailnet.ts.net").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(servers[1]), switched)
+
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.more)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("computer.tailnet.ts.net").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.server_add)).performClick()
+        compose.waitForIdle()
+        assertEquals(1, added)
     }
 }
