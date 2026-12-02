@@ -57,7 +57,6 @@ sealed interface Screen {
     data class SubagentRunDetail(val id: Int, val agentId: String) : Screen
     data object Approvals : Screen
     data object NewConversation : Screen
-    data object Search : Screen
     data class Tasks(val id: Int) : Screen
     /** A conversation's reviews, goals, workflows and questions; [tab] 0 … 3. */
     data class Agents(val id: Int, val tab: Int = 0) : Screen
