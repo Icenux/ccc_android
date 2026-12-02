@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.captureToImage
@@ -258,6 +259,13 @@ open class ScreenshotsTest {
         CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, {}, {}, {}, {}), initialTab = 1)
     }
 
+    @Test
+    fun cccSettingsNotifications() = shot("ccc_settings_notifications", "Telegram", act = {
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToIndex(2)
+    }) {
+        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, {}, {}, {}, {}), initialTab = 2)
+    }
+
     /** The phone speaks [locale]; the app is set to the other language — the point of the app's own choice. */
     @Test
     fun cccSettingsGeneral() {
@@ -285,13 +293,28 @@ open class ScreenshotsTest {
     }
 
     @Test
-    fun search() = shot("search", "rate limiting") {
-        SearchScreen(searchState, SnackbarHostState(), {}, {}, {})
+    fun search() = shot("search", "shop-api", dialog = true, act = { tap(io.github.icenux.ccc.R.string.search) }) {
+        shell(HomeTab.DASHBOARD) {
+            ConversationsScreen(home.copy(tab = HomeTab.DASHBOARD), ListDetail.DEFAULT, null, SnackbarHostState(), listActions, search = searchState)
+        }
     }
 
     @Test
-    fun approvals() = shot("approvals", "Bash") {
+    fun approvals() = shot("approvals", "shop-api", dialog = true, act = { tap(io.github.icenux.ccc.R.string.approvals) }) {
+        shell(HomeTab.DASHBOARD) {
+            ConversationsScreen(home.copy(tab = HomeTab.DASHBOARD, permissions = listOf(permission)), ListDetail.DEFAULT, null,
+                SnackbarHostState(), listActions)
+        }
+    }
+
+    @Test
+    fun approvalsScreen() = shot("approvals_screen", "Bash") {
         ApprovalsScreen(listOf(permission), SnackbarHostState(), {}, {}, { _, _ -> })
+    }
+
+    private fun tap(label: Int) {
+        compose.onAllNodesWithContentDescription(compose.activity.getString(label)).onFirst().performClick()
+        compose.waitForIdle()
     }
 
     @Test
@@ -457,7 +480,7 @@ open class ScreenshotsTest {
     }
 
     private companion object {
-        val listActions = ConversationsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+        val listActions = ConversationsActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
         val conversationActions = ConversationActions(
             {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
         )

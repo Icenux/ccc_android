@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -481,6 +482,9 @@ fun CccSettingsScreen(
                     Row {
                         TextButton(onClick = { actions.action("telegram-test") }) { Text(stringResource(R.string.send_test)) }
                         TextButton(onClick = { choosing = "telegram" }) { Text(stringResource(R.string.choose_messages)) }
+                    }
+                    // Apart from the two above and in the middle, so it isn't pressed by mistake (#85).
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TextButton(onClick = { actions.action("telegram-off") }) { Text(stringResource(R.string.turn_off), color = CccColors.Error) }
                     }
                 }
@@ -495,6 +499,9 @@ fun CccSettingsScreen(
                     Row {
                         TextButton(onClick = { actions.action("discord-test") }) { Text(stringResource(R.string.send_test)) }
                         TextButton(onClick = { choosing = "discord" }) { Text(stringResource(R.string.choose_messages)) }
+                    }
+                    // Apart from the two above and in the middle, so it isn't pressed by mistake (#85).
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TextButton(onClick = { actions.action("discord-off") }) { Text(stringResource(R.string.turn_off), color = CccColors.Error) }
                     }
                 }

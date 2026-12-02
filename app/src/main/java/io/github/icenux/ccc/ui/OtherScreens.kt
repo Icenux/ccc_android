@@ -542,50 +542,30 @@ private fun SessionList(state: NewConversationState, path: String, chosen: Strin
     }
 }
 
+/** What the search found, a tap opens the conversation (in the search window over the lists, #85). */
 @Composable
-fun SearchScreen(
-    state: SearchState,
-    snackbar: SnackbarHostState,
-    onBack: () -> Unit,
-    onSearch: (String) -> Unit,
-    onOpen: (Int) -> Unit,
-) {
-    Scaffold(
-        topBar = { TopBar(stringResource(R.string.search), onBack) },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = onSearch,
-                placeholder = { Text(stringResource(R.string.search_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (state.searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.query.isNotBlank() && !state.searching && state.hits.isEmpty()) {
-                    item { Text(stringResource(R.string.search_nothing), color = CccColors.Muted, modifier = Modifier.padding(16.dp)) }
+internal fun SearchResults(state: SearchState, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
+    LazyColumn(modifier, contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.query.isNotBlank() && !state.searching && state.hits.isEmpty()) {
+            item { Text(stringResource(R.string.search_nothing), color = CccColors.Muted, modifier = Modifier.padding(16.dp)) }
+        }
+        items(state.hits) { hit ->
+            Column(
+                Modifier.fillMaxWidth().clickable { onOpen(hit.conversationId) }.padding(vertical = 6.dp),
+            ) {
+                Row {
+                    Text(hit.name, color = CccColors.Title, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        listOfNotNull(
+                            stringResource(if (hit.kind == "human") R.string.you else R.string.claude),
+                            shortTime(hit.time),
+                        ).joinToString(" · "),
+                        color = CccColors.Muted,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
-                items(state.hits) { hit ->
-                    Column(
-                        Modifier.fillMaxWidth().clickable { onOpen(hit.conversationId) }.padding(vertical = 6.dp),
-                    ) {
-                        Row {
-                            Text(hit.name, color = CccColors.Title, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                listOfNotNull(
-                                    stringResource(if (hit.kind == "human") R.string.you else R.string.claude),
-                                    shortTime(hit.time),
-                                ).joinToString(" · "),
-                                color = CccColors.Muted,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                        Text(hit.snippet, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+                Text(hit.snippet, style = MaterialTheme.typography.bodySmall, color = CccColors.Text)
             }
         }
     }
