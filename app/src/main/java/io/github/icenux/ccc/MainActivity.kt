@@ -228,6 +228,7 @@ private fun App(model: AppViewModel) {
 
     val effects by model.effects.collectAsStateWithLifecycle()
     val swipeTabs by model.swipeTabs.collectAsStateWithLifecycle()
+    val servers by model.servers.collectAsStateWithLifecycle()
     val enterSends by model.enterSends.collectAsStateWithLifecycle()
     val top = screens.last()
     // The new-conversation sheet slides over the screen below it.
@@ -260,6 +261,23 @@ private fun App(model: AppViewModel) {
             onScan = model::scanned,
             onPair = model::pair,
             onInviteDismissed = model::inviteDismissed,
+        )
+        Screen.AddServer -> SetupScreen(
+            server = "",
+            signedIn = false,
+            notifications = notifications,
+            listDetails = listDetails,
+            onListDetail = model::setListDetail,
+            snackbar = snackbar,
+            onBack = model::back,
+            onConnect = model::connect,
+            onNotifications = model::setNotifications,
+            onSignOut = model::signOut,
+            invite = invite,
+            onScan = model::scanned,
+            onPair = model::pair,
+            onInviteDismissed = model::inviteDismissed,
+            adding = true,
         )
         Screen.Conversations -> if (home.unreachable && !home.loaded) {
             // The paired ccc doesn't answer and nothing was loaded (#72): the person decides instead of waiting.
@@ -449,6 +467,10 @@ private fun App(model: AppViewModel) {
                     onPair = model::pair,
                     onInviteDismissed = model::inviteDismissed,
                     showLanguage = false,
+                    servers = servers,
+                    onSwitchServer = model::switchServer,
+                    onForgetServer = model::forgetServer,
+                    onAddServer = model::addServer,
                 )
             },
             state = cccSettings,
@@ -530,6 +552,7 @@ private fun App(model: AppViewModel) {
             notifications = notifications,
             effects = effects,
             swipeTabs = swipeTabs,
+            servers = servers,
         ),
         actions = ShellActions(
             tab = { model.goTo(it) },
@@ -537,6 +560,8 @@ private fun App(model: AppViewModel) {
             notifications = model::setNotifications,
             effects = model::setEffects,
             restart = model::restartCcc,
+            switchServer = model::switchServer,
+            addServer = model::addServer,
         ),
     ) {
         androidx.compose.animation.AnimatedContent(
