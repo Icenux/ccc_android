@@ -134,8 +134,15 @@ private fun OverviewPage(
                     ) { Text(initials(conversation.name), style = MaterialTheme.typography.headlineSmall, color = CccColors.Blue, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(conversation.name, style = MaterialTheme.typography.titleLarge, color = CccColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // In the colour of the Claude account it runs under, as in the TUI (ccc #362).
+                        Text(conversation.name, style = MaterialTheme.typography.titleLarge,
+                            color = conversation.accountArgb?.let(::Color) ?: CccColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(shortPath(conversation.path), style = MaterialTheme.typography.labelMedium, color = CccColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // The model it works with, and the account when it isn't the one ccc was started with.
+                        listOfNotNull(conversation.model, conversation.account.ifEmpty { null }).takeIf { it.isNotEmpty() }?.let { line ->
+                            Text(line.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = CccColors.Dim,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     Spacer(Modifier.width(8.dp))
                     CccChip(

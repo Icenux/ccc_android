@@ -679,7 +679,7 @@ open class ScreenshotsTest {
             loaded = true,
             live = true,
             conversations = listOf(
-                Conversation(1, "shop-api", "/home/you/projects/shop-api", "running", "interactive", pending = 2,
+                Conversation(1, "shop-api", "/home/you/projects/shop-api", "running", "interactive", pending = 2, model = "Opus 4.7", account = "work", accountColor = "#5f87ff",
                     needsApproval = true, group = Group("own:Release 2.1", "Release 2.1"),
                     git = GitState("feature/rate-limit", 12, 3, 2, 0),
                     goal = GoalBrief(7, "running", "running", "Claude works on round 3", 3, 5)),
