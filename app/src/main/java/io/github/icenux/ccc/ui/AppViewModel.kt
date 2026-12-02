@@ -53,14 +53,16 @@ sealed interface Screen {
     data object AddServer : Screen
     data object Conversations : Screen
     data class Conversation(val id: Int) : Screen
-    /** A conversation's overview: numbers and what waits for you (the Dashboard's rows open it). */
-    data class ConversationDetail(val id: Int) : Screen
+    /**
+     * A conversation's overview: numbers and what waits for you (the Dashboard's rows open it); beside it its task
+     * queue (t in ccc, #83), shown first when [queue].
+     */
+    data class ConversationDetail(val id: Int, val queue: Boolean = false) : Screen
     /** What the conversation's subagents did (ccc #286), and one run of them. */
     data class SubagentRuns(val id: Int) : Screen
     data class SubagentRunDetail(val id: Int, val agentId: String) : Screen
     data object Approvals : Screen
     data object NewConversation : Screen
-    data class Tasks(val id: Int) : Screen
     /** A conversation's reviews, goals, workflows and questions; [tab] 0 … 3. */
     data class Agents(val id: Int, val tab: Int = 0) : Screen
     data object Routines : Screen
@@ -479,14 +481,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         when (screen) {
             is Screen.Conversation -> openConversation(screen.id)
             Screen.NewConversation -> loadLaunchOptions()
-            is Screen.Tasks -> {
-                _tasks.value = TasksState(screen.id)
-                action { reloadTasks(screen.id) }
-            }
-            is Screen.ConversationDetail -> {
-                _overview.value = OverviewState(screen.id)
-                action { reloadOverview(screen.id) }
-            }
+            is Screen.ConversationDetail -> openDetail(screen.id)
             is Screen.SubagentRuns -> openSubagents(screen.id, "")
             is Screen.SubagentRunDetail -> openSubagents(screen.id, screen.agentId)
             is Screen.Agents -> more.openAgents(screen.id)
@@ -529,6 +524,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_screens.value.none { it is Screen.Terminal }) more.closeTerminal()
         _conversation.update { state -> state?.takeIf { current is Screen.Conversation && current.id == it.id } }
         if (current is Screen.Conversation && _conversation.value == null) openConversation(current.id)
+        // Back on another conversation's overview than the one loaded last (one opened from its chat, say).
+        if (current is Screen.ConversationDetail && (_overview.value?.id != current.id || _tasks.value?.id != current.id)) {
+            openDetail(current.id)
+        }
+    }
+
+    /** A conversation's overview and, on its second page, its task queue. */
+    private fun openDetail(id: Int) {
+        _overview.value = OverviewState(id)
+        _tasks.value = TasksState(id)
+        action { reloadOverview(id) }
+        action { reloadTasks(id) }
     }
 
     fun messageShown() {

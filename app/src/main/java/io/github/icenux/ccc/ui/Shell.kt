@@ -103,7 +103,7 @@ fun destOf(screen: Screen, tab: HomeTab): Dest = when (screen) {
 
 /** Screens that carry the bottom bar: the others (the chat with its message field, sheets, sign-in) use the whole screen. */
 fun hasBottomBar(screen: Screen): Boolean = when (screen) {
-    Screen.Conversations, is Screen.ConversationDetail, is Screen.Tasks, is Screen.Agents, is Screen.SubagentRuns,
+    Screen.Conversations, is Screen.ConversationDetail, is Screen.Agents, is Screen.SubagentRuns,
     is Screen.SubagentRunDetail,
     Screen.Routines, Screen.Subagents, Screen.Notes, Screen.Analytics, Screen.CccSettings, Screen.Approvals -> true
     else -> false
