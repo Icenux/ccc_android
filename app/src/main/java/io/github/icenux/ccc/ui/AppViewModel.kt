@@ -443,6 +443,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _effects.value = value
     }
 
+    private val _swipeTabs = MutableStateFlow(settings.swipeTabs)
+    /** Whether a swipe goes between the places of the bottom bar (a setting on the General tab, #81). */
+    val swipeTabs: StateFlow<Boolean> = _swipeTabs.asStateFlow()
+
+    fun setSwipeTabs(value: Boolean) {
+        settings.swipeTabs = value
+        _swipeTabs.value = value
+    }
+
     private val _enterSends = MutableStateFlow(settings.enterSends)
     /** Whether Enter sends the message in the chat (a setting on the General tab). */
     val enterSends: StateFlow<Boolean> = _enterSends.asStateFlow()
