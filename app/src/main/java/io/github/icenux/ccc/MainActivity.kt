@@ -47,7 +47,8 @@ import io.github.icenux.ccc.ui.ConversationScreen
 import io.github.icenux.ccc.ui.ConversationsActions
 import io.github.icenux.ccc.ui.ConversationsScreen
 import io.github.icenux.ccc.ui.TasksActions
-import io.github.icenux.ccc.ui.TasksScreen
+import io.github.icenux.ccc.ui.PAGE_CONVERSATION
+import io.github.icenux.ccc.ui.PAGE_QUEUE
 import io.github.icenux.ccc.ui.Screen
 import io.github.icenux.ccc.ui.AppShell
 import io.github.icenux.ccc.ui.ShellState
@@ -298,7 +299,7 @@ private fun App(model: AppViewModel) {
             actions = ConversationsActions(
                 open = { model.open(Screen.Conversation(it)) },
                 openQueue = { model.open(Screen.ConversationDetail(it)) },
-                openTasks = { model.open(Screen.Tasks(it)) },
+                openTasks = { model.open(Screen.ConversationDetail(it, queue = true)) },
                 addTask = model::addTaskTo,
                 decide = model::decide,
                 settings = { model.open(Screen.CccSettings) },
@@ -344,26 +345,10 @@ private fun App(model: AppViewModel) {
                     export = { model.export(screen.id) },
                     usePreset = model::usePreset,
                     mention = model::mention,
-                    tasks = { model.open(Screen.Tasks(screen.id)) },
+                    tasks = { model.open(Screen.ConversationDetail(screen.id, queue = true)) },
                     agents = { model.open(Screen.Agents(screen.id)) },
                     terminal = { model.open(Screen.Terminal(screen.id)) },
                     answerPrompt = model::answerPrompt,
-                ),
-            )
-        }
-        is Screen.Tasks -> tasks?.takeIf { it.id == screen.id }?.let {
-            TasksScreen(
-                state = it,
-                name = nameOf(screen.id),
-                snackbar = snackbar,
-                actions = TasksActions(
-                    back = model::back,
-                    add = model::addTask,
-                    edit = model::editTask,
-                    remove = model::removeTask,
-                    move = model::moveTask,
-                    paused = model::setPaused,
-                    autoContinue = model::setAutoContinue,
                 ),
             )
         }
@@ -517,15 +502,24 @@ private fun App(model: AppViewModel) {
             permissions = home.permissions.filter { it.conversationId == screen.id },
             overview = overview?.takeIf { it.id == screen.id }?.overview,
             subagentRuns = overview?.takeIf { it.id == screen.id }?.subagents,
+            tasks = tasks?.takeIf { it.id == screen.id }?.tasks,
             snackbar = snackbar,
+            firstPage = if (screen.queue) PAGE_QUEUE else PAGE_CONVERSATION,
             actions = DetailActions(
                 back = model::back,
                 chat = { model.open(Screen.Conversation(screen.id)) },
-                queue = { model.open(Screen.Tasks(screen.id)) },
                 goal = { model.open(Screen.Agents(screen.id, 1)) },
                 subagents = { model.open(Screen.SubagentRuns(screen.id)) },
                 openRun = { model.open(Screen.SubagentRunDetail(screen.id, it.id)) },
                 decide = model::decide,
+                tasks = TasksActions(
+                    add = model::addTask,
+                    edit = model::editTask,
+                    remove = model::removeTask,
+                    move = model::moveTask,
+                    paused = model::setPaused,
+                    autoContinue = model::setAutoContinue,
+                ),
             ),
         )
         is Screen.SubagentRuns -> SubagentRunsScreen(

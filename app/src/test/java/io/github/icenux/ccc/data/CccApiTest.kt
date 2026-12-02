@@ -69,6 +69,21 @@ class CccApiTest {
     }
 
     @Test
+    fun `reads the account and its colour, none from an older ccc`() = runBlocking {
+        answers["conversations"] = 200 to """[{"id": 1, "name": "shop", "path": "/p", "status": "idle",
+            "delivery_mode": "interactive", "model": "Opus 4.7", "account": "work", "account_color": "#5f87ff"},
+            {"id": 2, "name": "docs", "path": "/d", "status": "idle", "delivery_mode": "interactive"}]"""
+
+        val (shop, docs) = api().conversations()
+
+        assertEquals("work", shop.account)
+        assertEquals(0xFF5F87FF.toInt(), shop.accountArgb)
+        assertEquals("", docs.account)
+        assertNull(docs.accountArgb)
+        assertNull(argbOf("blue"))
+    }
+
+    @Test
     fun `reads the git state and the context fill of a conversation`() = runBlocking {
         answers["conversations"] = 200 to """[{"id": 1, "name": "shop", "path": "/p", "status": "idle",
             "delivery_mode": "interactive", "context": {"percent": 93.4, "tokens": 186800, "window": 200000},

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
 import io.github.icenux.ccc.data.Task
+import io.github.icenux.ccc.data.Tasks
 import io.github.icenux.ccc.ui.theme.CccColors
 
 @Composable
@@ -74,9 +76,8 @@ internal fun Bar(title: String, subtitle: String?, onBack: () -> Unit, actions: 
     HudHeader(title, subtitle, onBack) { actions() }
 }
 
-/** What the task queue screen can do. */
+/** What the task queue page can do. */
 class TasksActions(
-    val back: () -> Unit,
     val add: (String, String) -> Unit,
     val edit: (Int, String, String) -> Unit,
     val remove: (Int) -> Unit,
@@ -85,24 +86,18 @@ class TasksActions(
     val autoContinue: (Boolean) -> Unit,
 )
 
-/** The conversation's task queue (t in ccc): add, edit, reorder, remove; pause it, auto-continue. */
+/**
+ * The conversation's task queue (t in ccc): add, edit, reorder, remove; pause it, auto-continue.
+ * A page of the conversation's overview next to its numbers (#83), not a screen of its own.
+ */
 @Composable
-fun TasksScreen(state: TasksState, name: String, snackbar: SnackbarHostState, actions: TasksActions) {
+fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifier) {
     var editing by remember { mutableStateOf<Task?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val queue = state.tasks
-    Scaffold(
-        topBar = { Bar(stringResource(R.string.tasks), name, actions.back) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { adding = true }, containerColor = CccColors.Claude, contentColor = Color.Black) {
-                Icon(Icons.Filled.Add, stringResource(R.string.task_add))
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
+    Box(modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (queue == null) {
@@ -119,8 +114,16 @@ fun TasksScreen(state: TasksState, name: String, snackbar: SnackbarHostState, ac
                 item { Text(stringResource(R.string.tasks_empty), color = CccColors.Muted, modifier = Modifier.padding(16.dp)) }
             }
             itemsIndexed(queue.tasks, key = { _, task -> task.id }) { position, task ->
-                TaskCard(position, task, last = position == queue.tasks.lastIndex, actions) { editing = task }
+                TaskCard(position, task, last = position == queue.tasks.lastIndex, actions, Modifier.animateItem()) { editing = task }
             }
+        }
+        FloatingActionButton(
+            onClick = { adding = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            containerColor = CccColors.Claude,
+            contentColor = Color.Black,
+        ) {
+            Icon(Icons.Filled.Add, stringResource(R.string.task_add))
         }
     }
     editing?.let { task ->
@@ -140,15 +143,15 @@ fun TasksScreen(state: TasksState, name: String, snackbar: SnackbarHostState, ac
 @Composable
 private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+        Text(label, Modifier.weight(1f), color = CccColors.Text)
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
 @Composable
-private fun TaskCard(position: Int, task: Task, last: Boolean, actions: TasksActions, onEdit: () -> Unit) {
+private fun TaskCard(position: Int, task: Task, last: Boolean, actions: TasksActions, modifier: Modifier, onEdit: () -> Unit) {
     Card(
-        Modifier.fillMaxWidth().clickable(onClick = onEdit),
+        modifier.fillMaxWidth().clickable(onClick = onEdit),
         colors = CardDefaults.cardColors(containerColor = CccColors.Surface),
         border = BorderStroke(1.dp, CccColors.Line),
     ) {
