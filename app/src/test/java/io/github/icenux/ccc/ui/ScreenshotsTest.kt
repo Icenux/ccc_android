@@ -184,7 +184,10 @@ open class ScreenshotsTest {
 
     @Test
     fun tasks() = shot("tasks", "admin endpoints") {
-        TasksScreen(tasksState, "shop-api", SnackbarHostState(), tasksActions)
+        shell(HomeTab.CONVERSATIONS, Screen.ConversationDetail(1, queue = true)) {
+            ConversationDetailScreen(home.conversations.first(), emptyList(), overviewSample, null, tasksState.tasks, SnackbarHostState(),
+                detailActions, firstPage = PAGE_QUEUE)
+        }
     }
 
     @Test
@@ -382,8 +385,8 @@ open class ScreenshotsTest {
     @Test
     fun conversationDetail() = shot("conversation_detail", "pytest -q tests/api") {
         shell(HomeTab.CONVERSATIONS, Screen.ConversationDetail(1)) {
-            ConversationDetailScreen(home.conversations.first(), listOf(permission), overviewSample, null, SnackbarHostState(),
-                DetailActions({}, {}, {}, {}, {}, {}, { _, _ -> }))
+            ConversationDetailScreen(home.conversations.first(), listOf(permission), overviewSample, null, tasksState.tasks,
+                SnackbarHostState(), detailActions)
         }
     }
 
@@ -618,7 +621,8 @@ open class ScreenshotsTest {
             sendChoices = listOf(Choice("", "Only save to the folder")), telegram = TelegramState(true, "123456789", true),
             launchPresets = listOf("Quick fix", "Review"),
         )
-        val tasksActions = TasksActions({}, { _, _ -> }, { _, _, _ -> }, {}, { _, _ -> }, {}, {})
+        val tasksActions = TasksActions({ _, _ -> }, { _, _, _ -> }, {}, { _, _ -> }, {}, {})
+        val detailActions = DetailActions({}, {}, {}, {}, {}, { _, _ -> }, tasksActions)
 
         val tasksState = TasksState(1, Tasks(paused = false, autoContinue = true, tasks = listOf(
             Task(9, "Add rate limiting to the admin endpoints too"),
@@ -675,7 +679,7 @@ open class ScreenshotsTest {
             loaded = true,
             live = true,
             conversations = listOf(
-                Conversation(1, "shop-api", "/home/you/projects/shop-api", "running", "interactive", pending = 2,
+                Conversation(1, "shop-api", "/home/you/projects/shop-api", "running", "interactive", pending = 2, model = "Opus 4.7", account = "work", accountColor = "#5f87ff",
                     needsApproval = true, group = Group("own:Release 2.1", "Release 2.1"),
                     git = GitState("feature/rate-limit", 12, 3, 2, 0),
                     goal = GoalBrief(7, "running", "running", "Claude works on round 3", 3, 5)),

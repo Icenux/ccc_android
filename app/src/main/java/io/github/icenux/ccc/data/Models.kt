@@ -98,9 +98,20 @@ data class Conversation(
     val context: ContextFill? = null,
     /** The model Claude Code works with, as its status line names it ("Opus 4.7"; not reported: null). */
     val model: String? = null,
+    /** The Claude account it runs under ("" = the one ccc was started with; older ccc: absent). */
+    val account: String = "",
+    /** That account's colour, #rrggbb (none / older ccc: null): its name is shown in it, as in the TUI (ccc #362). */
+    @SerialName("account_color") val accountColor: String? = null,
 ) {
     val state: ConversationStatus get() = effectiveState(status, liveBusy)
+
+    /** [accountColor] as an opaque ARGB colour; null when there is none or it isn't #rrggbb. */
+    val accountArgb: Int? get() = argbOf(accountColor)
 }
+
+/** "#rrggbb" → opaque ARGB; null for anything else. */
+fun argbOf(hex: String?): Int? =
+    hex?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
 
 /** How full the context window is (percent 0–100), as Claude Code's status line reported it. */
 @Serializable
