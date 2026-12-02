@@ -521,7 +521,12 @@
     <!-- Co dělali subagenti konverzace (ccc #286) -->
     <string name="runs_title">Subagenti</string>
     <string name="runs_live">ŽIVĚ</string>
-    <string name="runs_show_all">Zobrazit vše</string>
+    <string name="runs_main_conversation">hlavní konverzace</string>
+    <string name="runs_axis">Časová osa</string>
+    <string name="runs_zoom_out">Oddálit</string>
+    <string name="runs_zoom_in">Přiblížit</string>
+    <string name="runs_collapse">Sbalit</string>
+    <string name="runs_expand">Rozbalit</string>
     <string name="runs_stat">subagenti</string>
     <string name="runs_empty">Tato konverzace zatím nespustila žádného subagenta.</string>
     <string name="runs_unavailable">Tento ccc ještě neumí běhy subagentů. Aktualizuj ccc v počítači.</string>
