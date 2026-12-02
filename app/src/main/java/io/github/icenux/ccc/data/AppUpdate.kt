@@ -50,10 +50,11 @@ private val json = Json { ignoreUnknownKeys = true }
 
 /**
  * GitHub's answer for releases/latest as an [AppRelease]; null for a release without the app ([asset]) or a tag
- * that isn't a version. The same rules as ccc's own (src/ccc/releases.py): both are tested against
- * tests/fixtures/release-rules.json.
+ * that isn't a version. `{version}` in [asset] is the tag's version without a "v" ("ccc_{version}.apk").
+ * The same rules as ccc's own (src/ccc/releases.py): both are tested against tests/fixtures/release-rules.json.
  */
-fun parseRelease(text: String, asset: String): AppRelease? = parseRelease(text) { listOf(asset) }
+fun parseRelease(text: String, asset: String): AppRelease? =
+    parseRelease(text) { version -> listOf(asset.replace("{version}", version)) }
 
 /** The app's release: the file is named after the version ([apkName], "ccc_1.2.0.apk"). */
 fun parseAppRelease(text: String): AppRelease? = parseRelease(text) { listOf(apkName(it)) }
