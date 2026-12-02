@@ -228,6 +228,7 @@ private fun App(model: AppViewModel) {
     BackHandler(enabled = screens.size > 1) { model.back() }
 
     val effects by model.effects.collectAsStateWithLifecycle()
+    val swipeTabs by model.swipeTabs.collectAsStateWithLifecycle()
     val enterSends by model.enterSends.collectAsStateWithLifecycle()
     val top = screens.last()
     // The new-conversation sheet slides over the screen below it.
@@ -426,6 +427,7 @@ private fun App(model: AppViewModel) {
             persistent = persistent,
             effects = effects,
             enterSends = enterSends,
+            swipeTabs = swipeTabs,
             connection = {
                 SetupContent(
                     Modifier.fillMaxWidth(),
@@ -463,6 +465,7 @@ private fun App(model: AppViewModel) {
                 persistent = model::setPersistent,
                 effects = model::setEffects,
                 enterSends = model::setEnterSends,
+                swipeTabs = model::setSwipeTabs,
             ),
         )
         is Screen.Terminal -> terminal?.takeIf { it.id == screen.id }?.let {
@@ -533,6 +536,7 @@ private fun App(model: AppViewModel) {
             liveSessions = sessions?.size,
             notifications = notifications,
             effects = effects,
+            swipeTabs = swipeTabs,
         ),
         actions = ShellActions(
             tab = { model.goTo(it) },

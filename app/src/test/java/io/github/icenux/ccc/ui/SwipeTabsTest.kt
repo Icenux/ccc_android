@@ -1,0 +1,78 @@
+package io.github.icenux.ccc.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class SwipeTabsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun `a swipe left goes to the next place, right to the previous one`() {
+        assertEquals(Dest.CHATS, swipeTarget(Dest.DASHBOARD, -100f, 64f))
+        assertEquals(Dest.ANALYTICS, swipeTarget(Dest.CHATS, -100f, 64f))
+        assertEquals(Dest.MORE, swipeTarget(Dest.ANALYTICS, -100f, 64f))
+        assertEquals(Dest.CHATS, swipeTarget(Dest.ANALYTICS, 100f, 64f))
+        assertEquals(Dest.DASHBOARD, swipeTarget(Dest.CHATS, 100f, 64f))
+    }
+
+    @Test
+    fun `a swipe right on the first place opens the menu, a short one does nothing`() {
+        assertEquals(Dest.MORE, swipeTarget(Dest.DASHBOARD, 100f, 64f))
+        assertNull(swipeTarget(Dest.CHATS, 30f, 64f))
+        assertNull(swipeTarget(Dest.CHATS, -30f, 64f))
+    }
+
+    private fun shell(swipe: Boolean, tabs: MutableList<HomeTab>, screens: MutableList<Screen>) = compose.setContent {
+        AppShell(
+            ShellState(Screen.Conversations, HomeState(tab = HomeTab.CONVERSATIONS), "computer", null, notifications = false,
+                effects = false, swipeTabs = swipe),
+            ShellActions(tab = { tabs += it }, screen = { screens += it }, notifications = {}, effects = {}),
+        ) {
+            LazyColumn(Modifier.fillMaxSize().testTag("content")) { items(30) { Text("row $it") } }
+        }
+    }
+
+    @Test
+    fun `with the setting a swipe over the list goes between the places`() {
+        val tabs = mutableListOf<HomeTab>()
+        val screens = mutableListOf<Screen>()
+        shell(true, tabs, screens)
+        compose.onNodeWithTag("content").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(listOf<Screen>(Screen.Analytics), screens)
+        compose.onNodeWithTag("content").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(listOf(HomeTab.DASHBOARD), tabs)
+    }
+
+    @Test
+    fun `without the setting a swipe changes no place`() {
+        val tabs = mutableListOf<HomeTab>()
+        val screens = mutableListOf<Screen>()
+        shell(false, tabs, screens)
+        compose.onNodeWithTag("content").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(emptyList<Screen>(), screens)
+        assertEquals(emptyList<HomeTab>(), tabs)
+    }
+}
