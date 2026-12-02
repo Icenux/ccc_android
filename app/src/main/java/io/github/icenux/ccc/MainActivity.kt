@@ -47,7 +47,6 @@ import io.github.icenux.ccc.ui.ConversationScreen
 import io.github.icenux.ccc.ui.ConversationsActions
 import io.github.icenux.ccc.ui.ConversationsScreen
 import io.github.icenux.ccc.ui.TasksActions
-import io.github.icenux.ccc.ui.PAGE_CONVERSATION
 import io.github.icenux.ccc.ui.PAGE_QUEUE
 import io.github.icenux.ccc.ui.Screen
 import io.github.icenux.ccc.ui.AppShell
@@ -56,7 +55,6 @@ import io.github.icenux.ccc.ui.ShellActions
 import io.github.icenux.ccc.ui.ConversationDetailScreen
 import io.github.icenux.ccc.ui.DetailActions
 import io.github.icenux.ccc.ui.SubagentRunScreen
-import io.github.icenux.ccc.ui.SubagentRunsScreen
 import io.github.icenux.ccc.ui.NewConversationSheet
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -299,7 +297,7 @@ private fun App(model: AppViewModel) {
             actions = ConversationsActions(
                 open = { model.open(Screen.Conversation(it)) },
                 openQueue = { model.open(Screen.ConversationDetail(it)) },
-                openTasks = { model.open(Screen.ConversationDetail(it, queue = true)) },
+                openTasks = { model.open(Screen.ConversationDetail(it, PAGE_QUEUE)) },
                 addTask = model::addTaskTo,
                 decide = model::decide,
                 settings = { model.open(Screen.CccSettings) },
@@ -345,7 +343,7 @@ private fun App(model: AppViewModel) {
                     export = { model.export(screen.id) },
                     usePreset = model::usePreset,
                     mention = model::mention,
-                    tasks = { model.open(Screen.ConversationDetail(screen.id, queue = true)) },
+                    tasks = { model.open(Screen.ConversationDetail(screen.id, PAGE_QUEUE)) },
                     agents = { model.open(Screen.Agents(screen.id)) },
                     terminal = { model.open(Screen.Terminal(screen.id)) },
                     answerPrompt = model::answerPrompt,
@@ -504,12 +502,12 @@ private fun App(model: AppViewModel) {
             subagentRuns = overview?.takeIf { it.id == screen.id }?.subagents,
             tasks = tasks?.takeIf { it.id == screen.id }?.tasks,
             snackbar = snackbar,
-            firstPage = if (screen.queue) PAGE_QUEUE else PAGE_CONVERSATION,
+            runs = runsState?.takeIf { it.id == screen.id },
+            firstPage = screen.page,
             actions = DetailActions(
                 back = model::back,
                 chat = { model.open(Screen.Conversation(screen.id)) },
                 goal = { model.open(Screen.Agents(screen.id, 1)) },
-                subagents = { model.open(Screen.SubagentRuns(screen.id)) },
                 openRun = { model.open(Screen.SubagentRunDetail(screen.id, it.id)) },
                 decide = model::decide,
                 tasks = TasksActions(
@@ -520,13 +518,8 @@ private fun App(model: AppViewModel) {
                     paused = model::setPaused,
                     autoContinue = model::setAutoContinue,
                 ),
+                pageShown = model::detailPage,
             ),
-        )
-        is Screen.SubagentRuns -> SubagentRunsScreen(
-            conversationName = (home.conversations + home.archived).firstOrNull { it.id == screen.id }?.name.orEmpty(),
-            state = runsState?.takeIf { it.id == screen.id },
-            onBack = model::back,
-            onOpen = { model.open(Screen.SubagentRunDetail(screen.id, it.id)) },
         )
         is Screen.SubagentRunDetail -> SubagentRunScreen(
             conversationName = (home.conversations + home.archived).firstOrNull { it.id == screen.id }?.name.orEmpty(),
@@ -572,6 +565,8 @@ private fun App(model: AppViewModel) {
                     )
             },
             label = "screens",
+            // Turning a page of a conversation's overview is no new screen (no transition, its pager stays).
+            contentKey = { (it as? Screen.ConversationDetail)?.copy(page = 0) ?: it },
         ) { screen -> ScreenContent(screen) }
         if (top == Screen.NewConversation) {
             NewConversationSheet(

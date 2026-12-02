@@ -1,6 +1,28 @@
 package io.github.icenux.ccc.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import io.github.icenux.ccc.data.Tick
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +39,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -74,20 +95,6 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.syst
 
 private fun startText(run: SubagentRun): String = Elapsed.instant(run.started)?.let { clock.format(it) } ?: "–"
 
-/** The run's bar on the common axis: a thin track with the coloured stretch where it worked. */
-@Composable
-private fun RunBar(run: SubagentRun, bar: io.github.icenux.ccc.data.Bar?, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(CccColors.Line)) {
-        if (bar != null) {
-            Row(Modifier.fillMaxSize()) {
-                if (bar.from > 0f) Spacer(Modifier.weight(bar.from))
-                Box(Modifier.weight((bar.to - bar.from).coerceAtLeast(0.01f)).fillMaxHeight().background(runColor(run), RoundedCornerShape(3.dp)))
-                if (bar.to < 1f) Spacer(Modifier.weight(1f - bar.to))
-            }
-        }
-    }
-}
-
 @Composable
 private fun StateBadge(run: SubagentRun, size: Int = 34) {
     val color = runColor(run)
@@ -95,41 +102,6 @@ private fun StateBadge(run: SubagentRun, size: Int = 34) {
         Modifier.size(size.dp).background(color.copy(alpha = 0.14f), RoundedCornerShape(6.dp)).border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(6.dp)),
         contentAlignment = Alignment.Center,
     ) { Text(runMark(run), color = color, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-}
-
-/** One run as a card: state, name, what it did, how long and how many tokens, its bar; a nested one is indented. */
-@Composable
-private fun RunCard(run: SubagentRun, bar: io.github.icenux.ccc.data.Bar?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.padding(start = ((run.depth - 1).coerceIn(0, 4) * 18).dp)) {
-        if (run.depth > 1) {
-            Box(Modifier.padding(end = 6.dp).width(2.dp).height(48.dp).background(CccColors.Line))
-        }
-        HudPanel(
-            Modifier.weight(1f),
-            accent = if (run.running) CccColors.Amber else CccColors.Line,
-            brackets = false,
-            onClick = onClick,
-            contentPadding = PaddingValues(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StateBadge(run)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(run.description.ifBlank { run.kind }, style = MaterialTheme.typography.titleSmall, color = CccColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${run.kind} · ${run.toolCount} ${stringResource(R.string.run_tools)}",
-                        style = MaterialTheme.typography.labelMedium, color = CccColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(SubagentTimeline.duration(run.durationMs), style = MaterialTheme.typography.labelLarge, color = runColor(run), fontFamily = CccFonts.Mono)
-                    Text(SubagentTimeline.tokens(run.tokens), style = MaterialTheme.typography.labelSmall, color = CccColors.Faint, fontFamily = CccFonts.Mono)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            RunBar(run, bar)
-        }
-    }
 }
 
 @Composable
@@ -155,47 +127,223 @@ private fun SumStat(value: String, label: String, modifier: Modifier, color: Col
     }
 }
 
-/** Every subagent run of the conversation on one timeline; a running one makes the screen live. */
+/** How much wider than the screen the timeline can be (+ / −, as in the TUI). */
+private val ZOOMS = listOf(1, 2, 4, 8)
+
+/**
+ * The Subagents page of a conversation's overview (ccc #286, #353): what its subagents did, as the TUI shows it —
+ * the counts, a timeline with times above it, the conversation itself on top and the tree of runs under it
+ * (a run's own runs fold away), each with its bar, state, time and tokens. A tap opens the run. Live while one runs.
+ */
 @Composable
-fun SubagentRunsScreen(conversationName: String, state: RunsState?, onBack: () -> Unit, onOpen: (SubagentRun) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        HudHeader(stringResource(R.string.runs_title), conversationName, onBack, actions = {
-            if ((state?.runs?.summary?.running ?: 0) > 0) LiveChip()
-        })
-        val runs = state?.runs
-        when {
-            runs == null && state?.failed == true -> Text(stringResource(R.string.runs_unavailable), color = CccColors.Muted, modifier = Modifier.padding(16.dp))
-            runs == null -> ShimmerBlock(Modifier.padding(16.dp), height = 120.dp)
-            runs.runs.isEmpty() -> Text(stringResource(R.string.runs_empty), color = CccColors.Muted, modifier = Modifier.padding(16.dp))
-            else -> {
-                val ordered = remember(runs) { SubagentTimeline.treeOrder(runs.runs) }
-                val bars = remember(runs) { SubagentTimeline.bars(runs.runs) }
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "summary") { SummaryRow(runs) }
-                    items(ordered, key = { "run:${it.id}" }) { run -> RunCard(run, bars[run.id], { onOpen(run) }) }
+fun SubagentsPage(state: RunsState?, onOpen: (SubagentRun) -> Unit) {
+    val runs = state?.runs
+    when {
+        runs == null && state?.failed == true ->
+            Text(stringResource(R.string.runs_unavailable), color = CccColors.Muted, modifier = Modifier.padding(16.dp))
+        runs == null -> ShimmerBlock(Modifier.padding(16.dp), height = 120.dp)
+        runs.runs.isEmpty() -> Text(stringResource(R.string.runs_empty), color = CccColors.Muted, modifier = Modifier.padding(16.dp))
+        else -> RunTree(runs, onOpen)
+    }
+}
+
+@Composable
+private fun RunTree(runs: SubagentRuns, onOpen: (SubagentRun) -> Unit) {
+    val rows = remember(runs) { SubagentTimeline.treeRows(runs.runs) }
+    val bars = remember(runs) { SubagentTimeline.bars(runs.runs) }
+    val axis = remember(runs) { SubagentTimeline.axis(runs.runs) }
+    var zoom by rememberSaveable { mutableIntStateOf(0) }
+    var allFolded by rememberSaveable { mutableStateOf(false) }
+    var folded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val scroll = rememberScrollState()
+    val shown = if (allFolded) emptyList() else rows.filter { row -> row.ancestors.none { it in folded } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val axisWidth = (maxWidth - 32.dp) * ZOOMS[zoom]
+        val ticks = remember(axis, axisWidth) { axis?.let { SubagentTimeline.ticks(it, axisWidth.value) }.orEmpty() }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        ) {
+            item(key = "summary") {
+                Column {
+                    SummaryRow(runs)
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Caption(stringResource(R.string.runs_axis), Modifier.weight(1f))
+                        if (runs.summary.running > 0) { LiveChip(); Spacer(Modifier.width(10.dp)) }
+                        ZoomButton("−", stringResource(R.string.runs_zoom_out), zoom > 0) { zoom-- }
+                        Text("×${ZOOMS[zoom]}", Modifier.width(36.dp), style = MaterialTheme.typography.labelMedium, color = CccColors.Dim,
+                            fontFamily = CccFonts.Mono, textAlign = TextAlign.Center)
+                        ZoomButton("+", stringResource(R.string.runs_zoom_in), zoom < ZOOMS.lastIndex) { zoom++ }
+                    }
                 }
+            }
+            item(key = "axis") { AxisTimes(ticks, axisWidth, scroll) }
+            item(key = "main") {
+                val running = runs.summary.running > 0
+                TreeLine(
+                    prefix = "",
+                    name = {
+                        Text(stringResource(R.string.runs_main_conversation), style = MaterialTheme.typography.labelLarge, color = CccColors.Dim,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                    },
+                    foldable = true, isFolded = allFolded, onFold = { allFolded = !allFolded },
+                    mark = if (running) "●" else "✓", color = if (running) CccColors.Amber else CccColors.Dim,
+                    time = SubagentTimeline.duration(axis?.spanMs ?: runs.summary.spanMs), tokens = "–",
+                    bar = io.github.icenux.ccc.data.Bar(0f, 1f), barColor = CccColors.LineBright,
+                    ticks = ticks, axisWidth = axisWidth, scroll = scroll, onClick = null,
+                )
+            }
+            items(shown, key = { "run:${it.run.id}" }) { row ->
+                val run = row.run
+                TreeLine(
+                    prefix = row.prefix,
+                    name = {
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = CccColors.Text)) { append(run.kind.ifBlank { "agent" }) }
+                                if (run.description.isNotBlank()) withStyle(SpanStyle(color = CccColors.Dim)) { append(" · " + run.description) }
+                            },
+                            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    foldable = row.hasChildren, isFolded = run.id in folded,
+                    onFold = { folded = if (run.id in folded) folded - run.id else folded + run.id },
+                    mark = runMark(run), color = runColor(run),
+                    time = SubagentTimeline.duration(run.durationMs), tokens = SubagentTimeline.tokens(run.tokens),
+                    bar = bars[run.id], barColor = runColor(run),
+                    ticks = ticks, axisWidth = axisWidth, scroll = scroll, onClick = { onOpen(run) },
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
 }
 
-/** The conversation detail's section: the latest three runs with a mini bar, "Show all" opens [SubagentRunsScreen]. */
-fun LazyListScope.subagentsSection(runs: SubagentRuns?, onShowAll: () -> Unit, onOpen: (SubagentRun) -> Unit) {
-    if (runs == null || runs.runs.isEmpty()) return
-    val latest = runs.runs.takeLast(3).reversed()
-    val bars = SubagentTimeline.bars(runs.runs)
-    item(key = "subagents-head") {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Caption(stringResource(R.string.runs_title), Modifier.weight(1f))
-            if (runs.summary.running > 0) { LiveChip(); Spacer(Modifier.width(10.dp)) }
-            Text(stringResource(R.string.runs_show_all), style = MaterialTheme.typography.labelLarge, color = CccColors.Cyan, modifier = Modifier.clickable(onClick = onShowAll))
+@Composable
+private fun ZoomButton(label: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        Modifier.size(30.dp).clip(shape).border(1.dp, CccColors.Line, shape).clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (enabled) CccColors.Text else CccColors.Faint, style = MaterialTheme.typography.titleMedium) }
+}
+
+private val TREE_COLUMN = 9.dp
+private val ROW_PADDING = 5.dp
+private val NAME_HEIGHT = 28.dp
+
+/**
+ * The tree's lines in front of a run (its [prefix], one [column] per character as [SubagentTimeline.treeRows] gives
+ * them): │ and ├ go through the whole row so that they meet the rows above and below, └ stops at the name.
+ */
+private fun Modifier.treeGuides(prefix: String, column: Dp): Modifier = drawBehind {
+    val w = column.toPx()
+    val mid = (ROW_PADDING + NAME_HEIGHT / 2).toPx()
+    val stroke = 1.dp.toPx()
+    prefix.forEachIndexed { i, c ->
+        val x = i * w + w / 2
+        when (c) {
+            '│' -> drawLine(CccColors.LineBright, Offset(x, 0f), Offset(x, size.height), stroke)
+            '├', '└' -> {
+                drawLine(CccColors.LineBright, Offset(x, 0f), Offset(x, if (c == '├') size.height else mid), stroke)
+                drawLine(CccColors.LineBright, Offset(x, mid), Offset(x + w * 1.6f, mid), stroke)
+            }
         }
     }
-    items(latest, key = { "subagents-run:${it.id}" }) { run -> RunCard(run.copy(depth = 1), bars[run.id], { onOpen(run) }) }
+}
+
+/** The thin lines down from the times, drawn behind a whole row so that they go on from row to row. */
+private fun Modifier.tickLines(ticks: List<Tick>, axisWidth: Dp, scroll: ScrollState): Modifier = drawBehind {
+    val width = axisWidth.toPx()
+    ticks.forEach { tick ->
+        val x = tick.at * width - scroll.value
+        if (x in 0f..size.width) drawLine(CccColors.Line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+    }
+}
+
+/** The times above the axis, each centred over its line. */
+@Composable
+private fun AxisTimes(ticks: List<Tick>, axisWidth: Dp, scroll: ScrollState) {
+    Box(Modifier.fillMaxWidth().clipToBounds().horizontalScroll(scroll)) {
+        Box(Modifier.width(axisWidth).height(20.dp)) {
+            ticks.forEach { tick ->
+                Text(
+                    tick.label,
+                    Modifier.layout { measurable, constraints ->
+                        val p = measurable.measure(constraints.copy(minWidth = 0))
+                        // Centred over its line, but not past either end of the axis.
+                        val x = (tick.at * axisWidth.toPx() - p.width / 2f).coerceIn(0f, (axisWidth.toPx() - p.width).coerceAtLeast(0f))
+                        layout(0, p.height) { p.place(x.toInt(), 0) }
+                    },
+                    style = MaterialTheme.typography.labelSmall, color = CccColors.Dim, fontFamily = CccFonts.Mono, maxLines = 1, softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+/** One row of the tree: its lines, name, fold arrow, state, time and tokens; under it the bar on the common axis. */
+@Composable
+private fun TreeLine(
+    prefix: String,
+    name: @Composable () -> Unit,
+    foldable: Boolean,
+    isFolded: Boolean,
+    onFold: () -> Unit,
+    mark: String,
+    color: Color,
+    time: String,
+    tokens: String,
+    bar: io.github.icenux.ccc.data.Bar?,
+    barColor: Color,
+    ticks: List<Tick>,
+    axisWidth: Dp,
+    scroll: ScrollState,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val column = TREE_COLUMN
+    Column(
+        modifier
+            .fillMaxWidth()
+            .tickLines(ticks, axisWidth, scroll)
+            .treeGuides(prefix, column)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = ROW_PADDING),
+    ) {
+        Row(Modifier.height(NAME_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+            if (prefix.isNotEmpty()) Spacer(Modifier.width(column * prefix.length))
+            Box(Modifier.weight(1f)) { name() }
+            if (foldable) {
+                Icon(
+                    if (isFolded) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
+                    stringResource(if (isFolded) R.string.runs_expand else R.string.runs_collapse),
+                    Modifier.size(28.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onFold).padding(4.dp),
+                    tint = CccColors.Dim,
+                )
+            }
+            Text(mark, Modifier.width(18.dp), color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(time, Modifier.width(76.dp), style = MaterialTheme.typography.labelMedium, color = CccColors.Text, fontFamily = CccFonts.Mono,
+                textAlign = TextAlign.End, maxLines = 1)
+            Text(tokens, Modifier.width(46.dp), style = MaterialTheme.typography.labelMedium, color = CccColors.Dim, fontFamily = CccFonts.Mono,
+                textAlign = TextAlign.End, maxLines = 1)
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().clipToBounds().horizontalScroll(scroll)) {
+            Box(Modifier.width(axisWidth).height(10.dp)) {
+                if (bar != null) {
+                    Box(
+                        Modifier
+                            .offset(x = axisWidth * bar.from)
+                            .width(axisWidth * (bar.to - bar.from).coerceAtLeast(0.01f))
+                            .fillMaxHeight()
+                            .background(barColor, RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** One run: its state, the Prompt it was given, the Steps it took and its Result. */

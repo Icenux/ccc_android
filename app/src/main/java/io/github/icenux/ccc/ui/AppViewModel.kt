@@ -55,11 +55,10 @@ sealed interface Screen {
     data class Conversation(val id: Int) : Screen
     /**
      * A conversation's overview: numbers and what waits for you (the Dashboard's rows open it); beside it its task
-     * queue (t in ccc, #83), shown first when [queue].
+     * queue (t in ccc, #83) and what its subagents did (ccc #286, #86). [page] is the one shown (PAGE_…).
      */
-    data class ConversationDetail(val id: Int, val queue: Boolean = false) : Screen
-    /** What the conversation's subagents did (ccc #286), and one run of them. */
-    data class SubagentRuns(val id: Int) : Screen
+    data class ConversationDetail(val id: Int, val page: Int = PAGE_CONVERSATION) : Screen
+    /** One run of the conversation's subagents (ccc #286); all of them are a page of [ConversationDetail]. */
     data class SubagentRunDetail(val id: Int, val agentId: String) : Screen
     data object Approvals : Screen
     data object NewConversation : Screen
@@ -482,7 +481,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             is Screen.Conversation -> openConversation(screen.id)
             Screen.NewConversation -> loadLaunchOptions()
             is Screen.ConversationDetail -> openDetail(screen.id)
-            is Screen.SubagentRuns -> openSubagents(screen.id, "")
             is Screen.SubagentRunDetail -> openSubagents(screen.id, screen.agentId)
             is Screen.Agents -> more.openAgents(screen.id)
             Screen.Routines -> more.loadRoutines()
@@ -525,8 +523,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _conversation.update { state -> state?.takeIf { current is Screen.Conversation && current.id == it.id } }
         if (current is Screen.Conversation && _conversation.value == null) openConversation(current.id)
         // Back on another conversation's overview than the one loaded last (one opened from its chat, say).
-        if (current is Screen.ConversationDetail && (_overview.value?.id != current.id || _tasks.value?.id != current.id)) {
-            openDetail(current.id)
+        if (current is Screen.ConversationDetail) {
+            if (_overview.value?.id != current.id || _tasks.value?.id != current.id) openDetail(current.id)
+            else openSubagents(current.id, "")
+        }
+    }
+
+    /** The overview's page shown now (a swipe or a tab): back on the overview it is the same one. */
+    fun detailPage(page: Int) {
+        _screens.update { stack ->
+            val top = stack.lastOrNull()
+            if (top is Screen.ConversationDetail && top.page != page) stack.dropLast(1) + top.copy(page = page) else stack
         }
     }
 
@@ -536,6 +543,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _tasks.value = TasksState(id)
         action { reloadOverview(id) }
         action { reloadTasks(id) }
+        openSubagents(id, "")
     }
 
     fun messageShown() {
@@ -1176,7 +1184,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- the subagents (ccc #286) ----------------------------------------------------------------------
 
-    /** The runs screen ([runId] empty) or one run's; it follows the running ones every few seconds while it is on top. */
+    /** The overview's Subagents page ([runId] empty) or one run's; it follows the runs every few seconds while one of them is on top. */
     private fun openSubagents(id: Int, runId: String) {
         _subagents.update { old -> if (old?.id == id) old.copy(runId = runId, run = old.run?.takeIf { it.id == runId }) else RunsState(id, runId = runId) }
         subagentsPoll?.cancel()
@@ -1184,7 +1192,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             while (true) {
                 reloadSubagents()
                 delay(SUBAGENTS_POLL_MS)
-                if (_screens.value.lastOrNull().let { it !is Screen.SubagentRuns && it !is Screen.SubagentRunDetail }) break
+                if (_screens.value.lastOrNull().let { it !is Screen.ConversationDetail && it !is Screen.SubagentRunDetail }) break
             }
         }
     }
