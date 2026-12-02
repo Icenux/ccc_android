@@ -128,12 +128,12 @@ class WatchService : Service() {
         val kinds = settings.alertKinds
         // Usage is a nicety here: if it can't be read, the other alerts still go out.
         val usage = try { api.usage() } catch (e: ApiException) { null }
-        var changes = Alerts.changes(api.permissions(), api.waiting(), settings.shownAlerts, api.status().update, kinds, usage)
+        var changes = Alerts.changes(api.permissions(), api.waiting(), settings.shownAlerts, api.status().pendingUpdate, kinds, usage)
         if (changes.show.isNotEmpty()) {
             // A conversation open in the computer's TUI is marked seen within moments: look again before notifying,
             // so what you are looking at never reaches the phone (not even for a flash).
             delay(SETTLE_MS)
-            changes = Alerts.changes(api.permissions(), api.waiting(), settings.shownAlerts, api.status().update, kinds, usage)
+            changes = Alerts.changes(api.permissions(), api.waiting(), settings.shownAlerts, api.status().pendingUpdate, kinds, usage)
         }
         val manager = NotificationManagerCompat.from(this)
         changes.gone.forEach { manager.cancel(it, ALERT_ID) }
@@ -318,7 +318,7 @@ class WatchService : Service() {
                     .setAutoCancel(true)
                 is Alert.Update -> NotificationCompat.Builder(context, CHANNEL_NEEDS_YOU)
                     .setContentTitle(context.getString(R.string.update_notification_title))
-                    .setContentText(context.getString(R.string.update_notification_text, alert.behind))
+                    .setContentText(alert.version?.let { context.getString(R.string.update_available, it) } ?: context.getString(R.string.update_available_any))
                     .setContentIntent(openApp(context, null))
                     .setAutoCancel(true)
                 is Alert.UsageLimit -> NotificationCompat.Builder(context, CHANNEL_NEEDS_YOU)

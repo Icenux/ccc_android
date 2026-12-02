@@ -30,8 +30,8 @@ sealed interface Alert {
         override val kind get() = AlertKind.LIMIT
     }
 
-    /** A new ccc version: once per version (its head). */
-    data class Update(val behind: Int, val head: String) : Alert {
+    /** A new ccc version: once per version ([head]); [version] is null from an older ccc that doesn't say. */
+    data class Update(val version: String?, val head: String) : Alert {
         override val key get() = "u:$head"
         override val kind get() = AlertKind.UPDATE
     }
@@ -68,7 +68,7 @@ object Alerts {
         usage: Usage? = null,
         questions: List<Alert.Question> = emptyList(),
     ): AlertChanges {
-        val news = update?.takeIf { it.available && !it.remoteHead.isNullOrEmpty() }?.let { listOf(Alert.Update(it.behind, it.remoteHead!!)) }
+        val news = update?.takeIf { it.available && !it.remoteHead.isNullOrEmpty() }?.let { listOf(Alert.Update(it.offered, it.remoteHead!!)) }
             .orEmpty()
         val now = (permissions.map(Alert::Approval) + waiting.filter { it.kind != "approval" }.map(Alert::NeedsYou) + questions + news +
             exhausted(usage))

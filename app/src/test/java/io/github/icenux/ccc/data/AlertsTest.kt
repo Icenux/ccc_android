@@ -1,6 +1,7 @@
 package io.github.icenux.ccc.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AlertsTest {
@@ -31,13 +32,37 @@ class AlertsTest {
     fun `a new ccc version is told once, and again for the next one`() {
         val update = UpdateInfo(available = true, behind = 3, remoteHead = "a1b2c3d")
         val first = Alerts.changes(emptyList(), emptyList(), emptySet(), update)
-        assertEquals(listOf(Alert.Update(3, "a1b2c3d")), first.show)
+        assertEquals(listOf(Alert.Update(null, "a1b2c3d")), first.show)
         assertEquals(emptyList<Alert>(), Alerts.changes(emptyList(), emptyList(), first.show.map { it.key }.toSet(), update).show)
         val next = update.copy(remoteHead = "e4f5a6b", behind = 4)
-        assertEquals(listOf(Alert.Update(4, "e4f5a6b")), Alerts.changes(emptyList(), emptyList(), setOf("u:a1b2c3d"), next).show)
+        assertEquals(listOf(Alert.Update(null, "e4f5a6b")), Alerts.changes(emptyList(), emptyList(), setOf("u:a1b2c3d"), next).show)
         // Updated: it goes away.
         assertEquals(setOf("u:a1b2c3d"), Alerts.changes(emptyList(), emptyList(), setOf("u:a1b2c3d"), UpdateInfo()).gone)
         assertEquals(emptyList<Alert>(), Alerts.changes(emptyList(), emptyList(), emptySet(), UpdateInfo(available = true)).show)
+    }
+
+    @Test
+    fun `a ccc release is told by its version`() {
+        val update = UpdateInfo(available = true, behind = 1, remoteHead = "0.7.0", version = "0.7.0", installed = "0.6.2")
+        assertEquals(listOf(Alert.Update("0.7.0", "0.7.0")), Alerts.changes(emptyList(), emptyList(), emptySet(), update).show)
+    }
+
+    @Test
+    fun `an update to the version already running is none (#84)`() {
+        val stale = UpdateInfo(available = true, behind = 1, remoteHead = "0.7.0", version = "0.7.0", installed = "0.6.2")
+        val status = Status("0.7.0", "cs", true, 0, 0, 0, update = stale)
+        assertNull(status.pendingUpdate)
+        assertNull(status.copy(version = "0.8.0").pendingUpdate)
+        assertEquals(stale, status.copy(version = "0.6.2").pendingUpdate)
+        // ccc made by hand (0.0.0-dev) says nothing: the look's own installed version decides.
+        assertEquals(stale, status.copy(version = "0.0.0-dev").pendingUpdate)
+        assertNull(status.copy(version = "0.0.0-dev", update = stale.copy(installed = "0.7.0")).pendingUpdate)
+        assertNull(status.copy(update = stale.copy(available = false)).pendingUpdate)
+        // An older ccc offering a commit: shown as it is, without a version.
+        val commits = UpdateInfo(available = true, behind = 3, remoteHead = "a1b2c3d")
+        assertEquals(commits, status.copy(update = commits).pendingUpdate)
+        assertNull(commits.offered)
+        assertEquals("0.7.0", stale.copy(version = null, remoteHead = "v0.7.0").offered)
     }
 
     @Test

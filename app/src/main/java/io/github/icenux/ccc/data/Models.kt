@@ -21,7 +21,10 @@ data class Status(
     @SerialName("android_build") val androidBuild: Int = 0,
     /** ccc was upgraded under its running processes (apt upgrade): they run the old code until restarted. */
     @SerialName("restart_needed") val restartNeeded: Boolean = false,
-)
+) {
+    /** [update] when it really is one: a look made before ccc was updated is none any more (#84). */
+    val pendingUpdate: UpdateInfo? get() = update?.takeIf { it.isNewerThan(version) }
+}
 
 @Serializable
 data class UpdateInfo(
@@ -33,7 +36,25 @@ data class UpdateInfo(
     val error: String? = null,
     @SerialName("can_apply") val canApply: Boolean = false,
     val reason: String? = null,
-)
+    /** The release on offer ("1.2.3"); an older ccc, which counted commits, doesn't send it. */
+    val version: String? = null,
+    /** The ccc version that made the look. */
+    val installed: String? = null,
+) {
+    /** The version on offer, or null when ccc doesn't say (an older ccc sends a commit in [remoteHead]). */
+    val offered: String?
+        get() = listOfNotNull(version, remoteHead).map { it.removePrefix("v") }.firstOrNull { Versions.parse(it) != null }
+
+    /**
+     * [available], and newer than every version known to run there ([running]: the status's, and [installed]):
+     * right after an update ccc may still hand out its earlier look, which offers what is installed now (#84).
+     */
+    fun isNewerThan(running: String?): Boolean {
+        if (!available) return false
+        val new = offered ?: return true
+        return listOfNotNull(running, installed).filter { Versions.parse(it) != null }.all { Versions.isNewer(new, it) }
+    }
+}
 
 @Serializable
 data class UpdateResult(val ok: Boolean = false, val message: String = "")
