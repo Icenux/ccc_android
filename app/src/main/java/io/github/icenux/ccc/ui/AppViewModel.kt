@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.icenux.ccc.R
 import io.github.icenux.ccc.data.ApiException
+import io.github.icenux.ccc.data.SavedServer
 import io.github.icenux.ccc.data.AppRelease
 import io.github.icenux.ccc.data.ReleaseApi
 import io.github.icenux.ccc.data.Versions
@@ -48,6 +49,8 @@ import kotlinx.coroutines.awaitAll
 /** The app's screens; the last one of the stack is shown. */
 sealed interface Screen {
     data object Setup : Screen
+    /** Signing in to one more ccc (#80), over the app. */
+    data object AddServer : Screen
     data object Conversations : Screen
     data class Conversation(val id: Int) : Screen
     /** A conversation's overview: numbers and what waits for you (the Dashboard's rows open it). */
@@ -550,14 +553,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val sameServer = Pairing.origin(settings.server) == Pairing.origin(server)
                 val previous = api.takeIf { settings.token != token && sameServer }
                 settings.save(server, token)
-                api = api(server, token)
+                _servers.value = settings.servers
                 previous?.let { signOutOwnDevice(it) }
-                reachability.reached()
-                _home.value = HomeState()
-                _screens.value = listOf(Screen.Conversations)
-                restartEvents()
-                refresh()
-                WatchService.sync(getApplication())
+                use(server, token)
                 onDone(true)
             } catch (e: CancellationException) {
                 throw e
@@ -567,6 +565,53 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 onDone(false)
             }
         }
+    }
+
+    private val _servers = MutableStateFlow(settings.servers)
+    /** Every ccc this phone is signed in to (#80); [currentServer] is the one in use. */
+    val servers: StateFlow<List<SavedServer>> = _servers.asStateFlow()
+
+    /** Go over to another ccc this phone is signed in to: its lists, its events, its notifications. */
+    fun switchServer(target: SavedServer) {
+        if (target.sameAs(settings.server) && target.token == settings.token) return
+        settings.save(target.server, target.token)
+        _servers.value = settings.servers
+        use(target.server, target.token)
+    }
+
+    /** Add another ccc: the sign-in screen over the app, with a way back to the ccc in use. */
+    fun addServer() {
+        _invite.value = null
+        open(Screen.AddServer)
+    }
+
+    /** Forget a ccc that isn't in use; it is signed out there too, as far as it answers. */
+    fun forgetServer(target: SavedServer) {
+        if (target.sameAs(settings.server)) return
+        settings.forget(target.server)
+        _servers.value = settings.servers
+        runCatching { CccApi(target.server, target.token) }.getOrNull()?.let { old ->
+            viewModelScope.launch { signOutOwnDevice(old) }
+        }
+    }
+
+    /** From now on everything goes to [server]: nothing of the ccc before stays on the screen. */
+    private fun use(server: String, token: String) {
+        api = api(server, token)
+        reachability.reached()
+        _home.value = HomeState()
+        _conversation.value = null
+        _tasks.value = null
+        _overview.value = null
+        _subagents.value = null
+        _search.value = SearchState()
+        _devices.value = null
+        _deviceHistory.value = emptyList()
+        more.forgetServer()
+        _screens.value = listOf(Screen.Conversations)
+        restartEvents()
+        viewModelScope.launch { refresh() }
+        WatchService.restart(getApplication())
     }
 
     /** Sign this phone's own (now replaced) device out with the token it had; a failure changes nothing. */
@@ -666,6 +711,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun signOut() {
         settings.clear()
+        _servers.value = settings.servers
+        // Signed in to another ccc too: go over to it instead of the sign-in screen (#80).
+        settings.servers.firstOrNull()?.let { next ->
+            settings.save(next.server, next.token)
+            _notifications.value = false
+            use(next.server, next.token)
+            return
+        }
         api = null
         events?.cancel()
         reachability.reached()

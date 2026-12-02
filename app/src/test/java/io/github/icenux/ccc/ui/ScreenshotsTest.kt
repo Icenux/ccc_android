@@ -16,6 +16,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -396,6 +401,21 @@ open class ScreenshotsTest {
     }) {
         shell(HomeTab.DASHBOARD) {
             ConversationsScreen(home.copy(tab = HomeTab.DASHBOARD), ListDetail.DEFAULT, null, SnackbarHostState(), listActions)
+        }
+    }
+
+    private val servers = listOf(
+        io.github.icenux.ccc.data.SavedServer("computer.tailnet.ts.net", "t1"),
+        io.github.icenux.ccc.data.SavedServer("https://workstation.tailnet.ts.net:8443", "t2"),
+    )
+
+    @Test
+    fun connectionServers() = shot("connection_servers", "workstation") {
+        androidx.compose.foundation.layout.Column(
+            Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp),
+        ) {
+            SetupContent(Modifier, "computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, { _, _ -> }, { _, _, _ -> }, {}, {},
+                showLanguage = false, servers = servers, onAddServer = {})
         }
     }
 

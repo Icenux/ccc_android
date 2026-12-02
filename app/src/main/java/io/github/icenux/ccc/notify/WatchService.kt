@@ -217,6 +217,12 @@ class WatchService : Service() {
             }
         }
 
+        /** Another ccc is in use (#80): the watching of the one before stops, and starts again for this one. */
+        fun restart(context: Context) {
+            context.stopService(Intent(context, WatchService::class.java))
+            sync(context)
+        }
+
         /** Start or stop watching, as the setting says. */
         fun sync(context: Context) {
             val settings = Settings(context)

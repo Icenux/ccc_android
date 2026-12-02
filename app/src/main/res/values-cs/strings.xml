@@ -547,4 +547,12 @@
     <string name="run_no_result">Výsledek zatím není.</string>
     <string name="run_no_steps">Zatím žádné kroky.</string>
     <string name="run_step_nested">→ subagent</string>
+    <string name="servers">Servery</string>
+    <string name="servers_hint">Počítače s ccc, ke kterým je telefon přihlášený. Klepnutím na server se na něj přepneš.</string>
+    <string name="server_add">Přidat server</string>
+    <string name="server_in_use">používá se</string>
+    <string name="server_switch">klepnutím přepneš</string>
+    <string name="server_forget">Zapomenout</string>
+    <string name="server_forget_title">Zapomenout server?</string>
+    <string name="server_forget_text">%1$s se z telefonu odebere a telefon se na něm odhlásí.</string>
 </resources>

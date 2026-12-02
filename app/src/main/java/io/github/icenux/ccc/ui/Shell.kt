@@ -56,6 +56,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import io.github.icenux.ccc.data.SavedServer
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -111,6 +119,8 @@ class ShellState(
     val effects: Boolean,
     /** A swipe goes between the places of the bottom bar (#81). */
     val swipeTabs: Boolean = false,
+    /** Every ccc this phone is signed in to (#80): the menu's top switches between them. */
+    val servers: List<SavedServer> = emptyList(),
 )
 
 class ShellActions(
@@ -119,6 +129,8 @@ class ShellActions(
     val notifications: (Boolean) -> Unit,
     val effects: (Boolean) -> Unit,
     val restart: () -> Unit = {},
+    val switchServer: (SavedServer) -> Unit = {},
+    val addServer: () -> Unit = {},
 )
 
 /**
@@ -350,12 +362,36 @@ private fun SideMenu(state: ShellState, actions: ShellActions, drawer: DrawerSta
 
 @Composable
 private fun MenuHeader(state: ShellState, actions: ShellActions, onClose: () -> Unit) {
-    val host = remember(state.server) {
-        runCatching { java.net.URI(state.server.trim().let { if ("://" in it) it else "https://$it" }).host }.getOrNull() ?: state.server
-    }
+    val host = remember(state.server) { SavedServer(state.server, "").label }
+    var choosing by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(host.orEmpty(), style = MaterialTheme.typography.titleMedium, color = CccColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The ccc in use; a tap lists the others this phone is signed in to, and adds one (#80).
+            Box {
+                Row(
+                    Modifier.clip(RoundedCornerShape(6.dp)).clickable { choosing = true }.padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(host, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = CccColors.Text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.servers), tint = CccColors.Dim)
+                }
+                DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                    state.servers.forEach { saved ->
+                        val active = saved.sameAs(state.server)
+                        DropdownMenuItem(
+                            text = { Text(saved.label, color = if (active) CccColors.Cyan else CccColors.Text) },
+                            leadingIcon = { if (active) Icon(Icons.Filled.Check, null, tint = CccColors.Cyan) },
+                            onClick = { choosing = false; if (!active) { onClose(); actions.switchServer(saved) } },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.server_add)) },
+                        leadingIcon = { Icon(Icons.Filled.Add, null, tint = CccColors.Dim) },
+                        onClick = { choosing = false; onClose(); actions.addServer() },
+                    )
+                }
+            }
             DaemonLine(state.home, actions.restart)
         }
         FrameIconButton(onClose) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.close), tint = CccColors.Dim) }
