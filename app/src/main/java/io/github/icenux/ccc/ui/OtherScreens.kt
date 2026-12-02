@@ -39,6 +39,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import io.github.icenux.ccc.data.SavedServer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.BorderStroke
@@ -663,6 +664,53 @@ private fun ConnectionCard(server: String, device: Device?, onDisconnect: () -> 
     }
 }
 
+/** Every ccc this phone is signed in to (#80): a tap goes over to one, another can be forgotten or added. */
+@Composable
+private fun ServerList(
+    servers: List<SavedServer>,
+    current: String,
+    onSwitch: (SavedServer) -> Unit,
+    onForget: (SavedServer) -> Unit,
+    onAdd: () -> Unit,
+) {
+    var forgetAsk by remember { mutableStateOf<SavedServer?>(null) }
+    forgetAsk?.let { target ->
+        AlertDialog(
+            onDismissRequest = { forgetAsk = null },
+            title = { Text(stringResource(R.string.server_forget_title)) },
+            text = { Text(stringResource(R.string.server_forget_text, target.label)) },
+            confirmButton = {
+                TextButton(onClick = { forgetAsk = null; onForget(target) }) {
+                    Text(stringResource(R.string.server_forget), color = CccColors.Error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { forgetAsk = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(stringResource(R.string.servers), style = MaterialTheme.typography.titleSmall, color = CccColors.Title, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.servers_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+    servers.forEach { saved ->
+        val active = saved.sameAs(current)
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = !active) { onSwitch(saved) }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(saved.label, color = if (active) CccColors.Cyan else CccColors.Text, fontWeight = if (active) FontWeight.Bold else null)
+                Text(stringResource(if (active) R.string.server_in_use else R.string.server_switch),
+                    style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+            }
+            if (!active) {
+                TextButton(onClick = { forgetAsk = saved }) { Text(stringResource(R.string.server_forget), color = CccColors.Error) }
+            }
+        }
+    }
+    CccButton(kind = ButtonKind.SECONDARY, onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.server_add))
+    }
+}
+
 /** The app's own language, apart from the phone's, the computer's and ccc's: a drop-down menu. */
 @Composable
 fun LanguageChoice(language: String, onLanguage: (String) -> Unit) {
@@ -696,9 +744,17 @@ fun SetupScreen(
     onInviteDismissed: () -> Unit = {},
     language: String = "",
     onLanguage: (String) -> Unit = {},
+    /** Signing in to one more ccc (#80): its own title, no language choice (that is in the settings). */
+    adding: Boolean = false,
 ) {
     Scaffold(
-        topBar = { TopBar(stringResource(if (signedIn) R.string.connection else R.string.setup_title), onBack) },
+        topBar = {
+            TopBar(stringResource(when {
+                adding -> R.string.server_add
+                signedIn -> R.string.connection
+                else -> R.string.setup_title
+            }), onBack)
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         SetupContent(
@@ -710,7 +766,7 @@ fun SetupScreen(
                 .padding(16.dp),
             server, signedIn, notifications, listDetails, onListDetail, onConnect, onNotifications, onSignOut,
             devices, deviceHistory, onDevices, onSignOutDevice, invite, currentServer, onScan, onPair, onInviteDismissed,
-            language, onLanguage,
+            language, onLanguage, showLanguage = !adding,
         )
     }
 }
@@ -739,6 +795,10 @@ fun SetupContent(
     language: String = "",
     onLanguage: (String) -> Unit = {},
     showLanguage: Boolean = true,
+    servers: List<SavedServer> = emptyList(),
+    onSwitchServer: (SavedServer) -> Unit = {},
+    onForgetServer: (SavedServer) -> Unit = {},
+    onAddServer: (() -> Unit)? = null,
 ) {
 
     val context = LocalContext.current
@@ -820,6 +880,7 @@ fun SetupContent(
                 Text("ccc", style = MaterialTheme.typography.displaySmall, color = CccColors.Accent, fontWeight = FontWeight.Bold)
             } else {
                 ConnectionCard(server, devices?.firstOrNull { it.current }) { signOutSelfAsk = true }
+                onAddServer?.let { ServerList(servers, server, onSwitchServer, onForgetServer, it) }
             }
             if (showLanguage) LanguageChoice(language, onLanguage)
             if (!signedIn) {
