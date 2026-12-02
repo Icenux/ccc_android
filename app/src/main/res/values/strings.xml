@@ -523,7 +523,12 @@
     <!-- What a conversation's subagents did (ccc #286) -->
     <string name="runs_title">Subagents</string>
     <string name="runs_live">LIVE</string>
-    <string name="runs_show_all">Show all</string>
+    <string name="runs_main_conversation">main conversation</string>
+    <string name="runs_axis">Timeline</string>
+    <string name="runs_zoom_out">Zoom out</string>
+    <string name="runs_zoom_in">Zoom in</string>
+    <string name="runs_collapse">Collapse</string>
+    <string name="runs_expand">Expand</string>
     <string name="runs_stat">subagents</string>
     <string name="runs_empty">This conversation has not started any subagent.</string>
     <string name="runs_unavailable">This ccc does not know subagent runs yet. Update ccc on the computer.</string>
