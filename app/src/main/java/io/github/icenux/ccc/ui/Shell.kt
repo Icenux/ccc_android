@@ -56,6 +56,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -105,6 +109,8 @@ class ShellState(
     val liveSessions: Int?,
     val notifications: Boolean,
     val effects: Boolean,
+    /** A swipe goes between the places of the bottom bar (#81). */
+    val swipeTabs: Boolean = false,
 )
 
 class ShellActions(
@@ -126,6 +132,17 @@ fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -
     val bar = hasBottomBar(state.screen)
     val selected = destOf(state.screen, state.home.tab)
     val close: () -> Unit = { scope.launch { drawer.close() } }
+    val go: (Dest) -> Unit = { dest ->
+        when (dest) {
+            Dest.DASHBOARD -> actions.tab(HomeTab.DASHBOARD)
+            Dest.CHATS -> actions.tab(HomeTab.CONVERSATIONS)
+            Dest.ANALYTICS -> actions.screen(Screen.Analytics)
+            Dest.MORE -> scope.launch { drawer.open() }
+        }
+    }
+    // Only the places themselves (not a conversation or a tool opened from them) go to the next one by a swipe.
+    val swipeable = state.swipeTabs && bar && selected != Dest.MORE &&
+        (state.screen == Screen.Conversations || state.screen == Screen.Analytics)
     // A swipe on the menu puts the keyboard away as soon as the menu starts to move.
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -142,7 +159,9 @@ fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -
     }
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = state.screen != Screen.Setup,
+        // With swiping between the places the menu opens by the bar's More (or a swipe right on the first place);
+        // an open menu still closes by a swipe.
+        gesturesEnabled = state.screen != Screen.Setup && (!swipeable || drawer.isOpen),
         scrimColor = Color.Black.copy(alpha = 0.62f),
         drawerContent = {
             SideMenu(state, actions, drawer, onClose = close) { go ->
@@ -156,19 +175,46 @@ fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -
                 Box(
                     Modifier
                         .weight(1f)
-                        .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+                        .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)
+                        .then(if (swipeable) Modifier.swipeBetween(selected, go) else Modifier),
                 ) { content() }
                 if (bar) {
-                    CccBottomBar(selected) { dest ->
-                        when (dest) {
-                            Dest.DASHBOARD -> actions.tab(HomeTab.DASHBOARD)
-                            Dest.CHATS -> actions.tab(HomeTab.CONVERSATIONS)
-                            Dest.ANALYTICS -> actions.screen(Screen.Analytics)
-                            Dest.MORE -> scope.launch { drawer.open() }
-                        }
-                    }
+                    CccBottomBar(selected, go)
                 }
             }
+        }
+    }
+}
+
+/**
+ * The place next to [selected] in the bottom bar's order for a swipe of [dx] pixels: a swipe left goes right
+ * (Dashboard → Chats → Analytics → More, the menu), a swipe right goes back; a swipe right on the first place
+ * opens the menu, which comes from the left. Null for a swipe shorter than [threshold].
+ */
+internal fun swipeTarget(selected: Dest, dx: Float, threshold: Float): Dest? {
+    val order = Dest.entries
+    val i = order.indexOf(selected)
+    return when {
+        dx <= -threshold -> order.getOrNull(i + 1)
+        dx >= threshold -> order.getOrNull(i - 1) ?: Dest.MORE
+        else -> null
+    }
+}
+
+/** A horizontal swipe over the content goes to the next / previous place; a row that scrolls sideways keeps its own swipes. */
+private fun Modifier.swipeBetween(selected: Dest, onGo: (Dest) -> Unit): Modifier = composed {
+    val current by rememberUpdatedState(selected)
+    val go by rememberUpdatedState(onGo)
+    pointerInput(Unit) {
+        val threshold = 64.dp.toPx()
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragCancel = { total = 0f },
+            onDragEnd = { swipeTarget(current, total, threshold)?.let(go) },
+        ) { change, dx ->
+            change.consume()
+            total += dx
         }
     }
 }

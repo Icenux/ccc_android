@@ -361,6 +361,7 @@ class SettingsActions(
     val persistent: (Boolean) -> Unit = {},
     val effects: (Boolean) -> Unit = {},
     val enterSends: (Boolean) -> Unit = {},
+    val swipeTabs: (Boolean) -> Unit = {},
 )
 
 /** ccc's own settings (Ctrl+P in ccc) — the same choices; secrets only as set / not set. */
@@ -378,6 +379,7 @@ fun CccSettingsScreen(
     persistent: Boolean = false,
     effects: Boolean = true,
     enterSends: Boolean = false,
+    swipeTabs: Boolean = false,
     connection: @Composable () -> Unit = {},
 ) {
     Scaffold(
@@ -436,6 +438,7 @@ fun CccSettingsScreen(
                     SettingsSwitch(stringResource(R.string.notifications_on_short), notifications, actions.notifications)
                     SettingsSwitch(stringResource(R.string.menu_effects), effects, actions.effects)
                     SettingsSwitch(stringResource(R.string.enter_sends), enterSends, actions.enterSends)
+                    SettingsSwitch(stringResource(R.string.swipe_tabs), swipeTabs, actions.swipeTabs)
                     Picker(stringResource(R.string.groups_in_list), groups, state.groupsChoices.map { it.value to it.label }) { groups = it }
                 }
             }

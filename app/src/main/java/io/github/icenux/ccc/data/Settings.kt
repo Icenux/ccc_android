@@ -43,6 +43,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(ENTER_SENDS, false)
         set(value) = prefs.edit().putBoolean(ENTER_SENDS, value).apply()
 
+    /** A swipe left / right over a place of the bottom bar goes to the next / previous one (#81); off by default. */
+    var swipeTabs: Boolean
+        get() = prefs.getBoolean(SWIPE_TABS, false)
+        set(value) = prefs.edit().putBoolean(SWIPE_TABS, value).apply()
+
     /** The app's own language: "" = follow the phone, otherwise a language tag ("en", "cs"); not the computer's or ccc's. */
     var language: String
         get() = prefs.getString(LANGUAGE, "").orEmpty()
@@ -67,7 +72,9 @@ class Settings(context: Context) {
         val language = language
         val effects = effects
         val enterSends = enterSends
-        prefs.edit().clear().putString(LANGUAGE, language).putBoolean(EFFECTS, effects).putBoolean(ENTER_SENDS, enterSends).apply()
+        val swipeTabs = swipeTabs
+        prefs.edit().clear().putString(LANGUAGE, language).putBoolean(EFFECTS, effects).putBoolean(ENTER_SENDS, enterSends)
+            .putBoolean(SWIPE_TABS, swipeTabs).apply()
     }
 
     private companion object {
@@ -82,6 +89,7 @@ class Settings(context: Context) {
         const val LANGUAGE = "language"
         const val EFFECTS = "effects"
         const val ENTER_SENDS = "enter_sends"
+        const val SWIPE_TABS = "swipe_tabs"
     }
 }
 
