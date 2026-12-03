@@ -123,7 +123,6 @@ class ShellActions(
     val screen: (Screen) -> Unit,
     val notifications: (Boolean) -> Unit,
     val effects: (Boolean) -> Unit,
-    val restart: () -> Unit = {},
     val switchServer: (SavedServer) -> Unit = {},
     val addServer: () -> Unit = {},
 )
@@ -397,7 +396,6 @@ private fun MenuHeader(state: ShellState, actions: ShellActions, onClose: () -> 
                     )
                 }
             }
-            DaemonLine(state.home, actions.restart)
         }
         FrameIconButton(onClose) { Icon(Icons.Filled.Close, stringResource(R.string.close), tint = CccColors.Dim) }
     }

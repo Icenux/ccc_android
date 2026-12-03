@@ -576,4 +576,14 @@
     <string name="server_forget">Forget</string>
     <string name="server_forget_title">Forget the server?</string>
     <string name="server_forget_text">%1$s is removed from this phone and the phone is signed out there.</string>
+    <string name="usage_peek">Token usage</string>
+    <string name="usage_peek_title">Token usage</string>
+    <string name="usage_context">context</string>
+    <string name="usage_context_unknown">Context: not reported yet</string>
+    <string name="usage_statusline_hint">Claude Code of this account doesn\'t report its context to ccc. ccc\'s status line does it (your own status line stays).</string>
+    <string name="usage_statusline_connect">Connect the status line</string>
+    <string name="usage_statusline_connected">Status line connected – the context shows after the next answer</string>
+    <string name="usage_today">Tokens today</string>
+    <string name="usage_unknown">Anthropic didn\'t report the limits of this account.</string>
+    <string name="context_unknown">context –</string>
 </resources>
