@@ -153,6 +153,10 @@ data class ConversationState(
 data class NewConversationState(
     val options: LaunchOptions? = null,
     val projects: List<String> = emptyList(),
+    /** The Claude accounts to start it under; null: an older ccc without them. */
+    val accounts: io.github.icenux.ccc.data.Accounts? = null,
+    /** Where it may be started (ccc api roots); null: an older ccc that doesn't say (it still refuses with a 403). */
+    val allowed: io.github.icenux.ccc.data.AllowedFolders? = null,
     val presets: LaunchPresets? = null,
     /** Sessions of [sessionsFor] (to resume one). */
     val sessions: List<Session> = emptyList(),
@@ -1020,7 +1024,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val projects = client.projects()
                 val presets = client.launchPresets()
                 val plugins = runCatching { client.plugins() }.getOrDefault(io.github.icenux.ccc.data.Plugins())
-                _newConversation.update { it.copy(options = options, projects = projects, presets = presets, plugins = plugins) }
+                val accounts = optional { client.accounts() }
+                val allowed = optional { client.allowedFolders() }
+                _newConversation.update {
+                    it.copy(options = options, projects = projects, presets = presets, plugins = plugins,
+                        accounts = accounts, allowed = allowed)
+                }
             }
         }
     }
@@ -1287,6 +1296,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val agents = folderCall(path) { client.agentsOf(path) }
             _newConversation.update { it.copy(agents = agents, agentsFor = path) }
         }
+    }
+
+    /** A call an older ccc doesn't know: null when it fails (cancelling still cancels). */
+    private suspend fun <T> optional(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /** A folder-specific call; a 403 means the folder is not allowed (not the role): remember the server's words. */

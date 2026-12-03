@@ -387,6 +387,12 @@ class CccApi(
 
     suspend fun launchOptions(): LaunchOptions = get("launch-options")
 
+    /** The Claude accounts a new conversation can run under (ccc #239; older ccc: 404). */
+    suspend fun accounts(): Accounts = get("accounts")
+
+    /** Where the app may start a conversation (ccc api roots; older ccc: 404). */
+    suspend fun allowedFolders(): AllowedFolders = get("allowed-folders")
+
     /** The events stream: [ServerEvent.Connected] once open, then every change; ends when ccc closes it. */
     fun events(): Flow<ServerEvent> = flow {
         val call = streamClient.newCall(request("events").get().build())

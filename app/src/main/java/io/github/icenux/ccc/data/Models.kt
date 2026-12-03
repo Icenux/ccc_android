@@ -260,7 +260,43 @@ data class LaunchGroup(
     val exclusive: Boolean,
     val required: Boolean,
     val options: List<LaunchOption>,
-)
+    /** The title's colour in the TUI's New conversation window, #rrggbb (Permissions, Model, Effort; older ccc: null). */
+    val color: String? = null,
+) {
+    val argb: Int? get() = argbOf(color)
+}
+
+/** A Claude account a conversation can run under (ccc's Settings → Accounts; added only on the computer). */
+@Serializable
+data class Account(
+    /** "" = the account ccc was started with. */
+    val name: String,
+    val label: String = "",
+    /** "claude", or "command" for another agent started by a command. */
+    val kind: String = "claude",
+    /** #rrggbb or null: the names of its conversations are shown in it. */
+    val color: String? = null,
+) {
+    val argb: Int? get() = argbOf(color)
+}
+
+/** GET /accounts: the accounts and the one preselected for new conversations. */
+@Serializable
+data class Accounts(val accounts: List<Account> = emptyList(), val default: String = "")
+
+/** GET /allowed-folders: where the app may start a conversation (those folders and everything in them). */
+@Serializable
+data class AllowedFolders(val folders: List<String> = emptyList(), val roots: Boolean = false)
+
+/**
+ * Is [path] one of [folders] or inside one? Only for a plain absolute path: one with ~, .. or a link is for the server
+ * to tell (it resolves them), so it counts as allowed here.
+ */
+fun insideAllowed(path: String, folders: List<String>): Boolean {
+    val p = path.trim().trimEnd('/')
+    if (!p.startsWith("/") || "/../" in "$p/" || "/./" in "$p/") return true
+    return folders.any { f -> val base = f.trimEnd('/'); base.isEmpty() || p == base || p.startsWith("$base/") }
+}
 
 @Serializable
 data class LaunchOptions(val groups: List<LaunchGroup>, val default: List<String>)
@@ -277,6 +313,8 @@ data class NewConversation(
     val prompt: String = "",
     /** An own git worktree for the conversation (a new session or one from a pull request). */
     val worktree: Boolean = false,
+    /** The Claude account it runs under ([Account.name]); null = the default one (and what an older ccc does). */
+    val account: String? = null,
 )
 
 /** The installed Claude Code plugins and the ones the user has switched on. */
