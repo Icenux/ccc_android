@@ -275,6 +275,14 @@
     <string name="routines">Rutiny</string>
     <string name="routines_empty">Zatím žádné rutiny.</string>
     <!-- Vlastní poznámky ccc (soubory Markdown sdílené s počítačem, ccc #223) -->
+    <string name="archive_conversations">Archiv konverzací</string>
+    <string name="archive_notes">Archiv poznámek</string>
+    <string name="notes_archive_hint">Archivované poznámky: mimo seznam, uložené na počítači (archived-notes ve složce ccc). Podržením poznámku obnovíš nebo smažeš.</string>
+    <string name="notes_archive_empty">Žádné archivované poznámky.</string>
+    <string name="note_archive">Archivovat</string>
+    <string name="note_restore">Obnovit</string>
+    <string name="note_edit">Upravit</string>
+    <string name="note_save_and_leave">Uložit</string>
     <string name="notes">Poznámky</string>
     <string name="notes_hint">Poznámky v Markdownu uložené ve složce ccc na počítači: co tady napíšeš, je v ccc za okamžik, a naopak.</string>
     <string name="notes_search">Hledat v poznámkách</string>
