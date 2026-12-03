@@ -157,6 +157,8 @@ data class NewConversationState(
     val accounts: io.github.icenux.ccc.data.Accounts? = null,
     /** Where it may be started (ccc api roots); null: an older ccc that doesn't say (it still refuses with a 403). */
     val allowed: io.github.icenux.ccc.data.AllowedFolders? = null,
+    /** The account it will run under; null = the server's default. Sessions, MCP servers, plugins and agents are its own. */
+    val account: String? = null,
     val presets: LaunchPresets? = null,
     /** Sessions of [sessionsFor] (to resume one). */
     val sessions: List<Session> = emptyList(),
@@ -175,7 +177,10 @@ data class NewConversationState(
     val creating: Boolean = false,
     /** Why the server refused to start it (stays in the sheet, where a snackbar is easily missed); empty: nothing wrong. */
     val error: String = "",
-)
+) {
+    /** What a list ([sessionsFor], [mcpFor], [agentsFor]) is for: the folder and the account. */
+    fun loadedFor(path: String) = path + "\u0000" + (account ?: "\u0001default")  // null (server's default) is not ""
+}
 
 /** The task queue of conversation [id]. */
 data class TasksState(val id: Int, val tasks: io.github.icenux.ccc.data.Tasks? = null)
@@ -1271,30 +1276,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- New conversation: presets, sessions to resume -----------------------------------------------
 
+    /**
+     * Another account for the new conversation: its own sessions, MCP servers, plugins and agents are what is offered
+     * (each Claude account keeps its own) — forget the other one's and load them again.
+     */
+    fun chooseAccount(account: String?) {
+        if (_newConversation.value.account == account) return
+        _newConversation.update {
+            it.copy(account = account, sessions = emptyList(), sessionsFor = "", mcpServers = emptyList(), mcpFor = "",
+                agents = emptyList(), agentsFor = "")
+        }
+        val client = api ?: return
+        viewModelScope.launch {
+            val plugins = optional { client.plugins(account) } ?: io.github.icenux.ccc.data.Plugins()
+            _newConversation.update { if (it.account == account) it.copy(plugins = plugins) else it }
+        }
+    }
+
+
     fun loadSessions(path: String) {
         val client = api ?: return
-        if (path.isBlank() || _newConversation.value.sessionsFor == path) return
+        val key = _newConversation.value.loadedFor(path)
+        if (path.isBlank() || _newConversation.value.sessionsFor == key) return
+        val account = _newConversation.value.account
         viewModelScope.launch {
-            val sessions = folderCall(path) { client.sessions(path) }
-            _newConversation.update { it.copy(sessions = sessions, sessionsFor = path) }
+            val sessions = folderCall(path) { client.sessions(path, account) }
+            _newConversation.update { if (it.account == account) it.copy(sessions = sessions, sessionsFor = key) else it }
         }
     }
 
     fun loadMcpServers(path: String) {
         val client = api ?: return
-        if (path.isBlank() || _newConversation.value.mcpFor == path) return
+        val key = _newConversation.value.loadedFor(path)
+        if (path.isBlank() || _newConversation.value.mcpFor == key) return
+        val account = _newConversation.value.account
         viewModelScope.launch {
-            val servers = folderCall(path) { client.mcpServers(path) }
-            _newConversation.update { it.copy(mcpServers = servers, mcpFor = path) }
+            val servers = folderCall(path) { client.mcpServers(path, account) }
+            _newConversation.update { if (it.account == account) it.copy(mcpServers = servers, mcpFor = key) else it }
         }
     }
 
     fun loadAgents(path: String) {
         val client = api ?: return
-        if (path.isBlank() || _newConversation.value.agentsFor == path) return
+        val key = _newConversation.value.loadedFor(path)
+        if (path.isBlank() || _newConversation.value.agentsFor == key) return
+        val account = _newConversation.value.account
         viewModelScope.launch {
-            val agents = folderCall(path) { client.agentsOf(path) }
-            _newConversation.update { it.copy(agents = agents, agentsFor = path) }
+            val agents = folderCall(path) { client.agentsOf(path, account) }
+            _newConversation.update { if (it.account == account) it.copy(agents = agents, agentsFor = key) else it }
         }
     }
 

@@ -177,6 +177,8 @@ fun NewConversationSheet(
     onLoadMcpServers: (String) -> Unit,
     onLoadAgents: (String) -> Unit,
     onCreate: (NewConversation) -> Unit,
+    /** The account chosen: its own sessions, MCP servers, plugins and agents are loaded (null = the server's default). */
+    onAccount: (String?) -> Unit = {},
 ) {
     var sessionId by rememberSaveable { mutableStateOf("") }
     var path by rememberSaveable { mutableStateOf("") }
@@ -192,6 +194,8 @@ fun NewConversationSheet(
     var account by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(state.accounts) { if (account == null) account = state.accounts?.default }
     val accounts = state.accounts?.accounts.orEmpty().takeIf { it.size > 1 }
+    val chosenAccount = if (accounts != null) account else null
+    LaunchedEffect(chosenAccount) { onAccount(chosenAccount) }
     // As ccc's window: the last choice first, else the defaults.
     LaunchedEffect(options, state.presets) {
         if (options != null && selection.isEmpty()) {
@@ -208,21 +212,21 @@ fun NewConversationSheet(
     val worktreeFits = (SESSION_NEW in selection || FROM_PR in selection) && "perm_skip" in selection
     // The path is typed letter by letter: ask once it rests. Asking about the folder (its sessions) also tells at once
     // whether the server allows it (ccc api roots), instead of a refusal only after Start.
-    LaunchedEffect(path) {
+    LaunchedEffect(path, state.account) {
         if (path.isNotBlank()) {
             delay(FOLDER_DELAY_MS)
             onLoadSessions(path.trim())
         }
     }
     val mcpOn = MCP_SELECT in selection
-    LaunchedEffect(path, mcpOn) {
+    LaunchedEffect(path, mcpOn, state.account) {
         if (mcpOn) {
             delay(FOLDER_DELAY_MS)
             onLoadMcpServers(path.trim())
         }
     }
     val agentOn = AGENT_SELECT in selection
-    LaunchedEffect(path, agentOn) {
+    LaunchedEffect(path, agentOn, state.account) {
         if (agentOn) {
             delay(FOLDER_DELAY_MS)
             onLoadAgents(path.trim())
@@ -382,7 +386,7 @@ fun NewConversationSheet(
                     onClick = {
                         onCreate(NewConversation(path.trim(), name.trim(), selection, pr.trim(),
                             if (resume) sessionId else "", remote, autoContinue, prompt, worktree && worktreeFits,
-                            account = if (accounts != null) account else null))
+                            account = chosenAccount))
                     },
                     enabled = path.isNotBlank() && !state.creating && !folderDenied && (!resume || sessionId.isNotEmpty()),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(56.dp),
@@ -496,7 +500,7 @@ private const val FOLDER_DELAY_MS = 700L
 @Composable
 private fun McpServers(state: NewConversationState, path: String, selection: List<String>, onToggle: (String) -> Unit) {
     val chosen = selection.filter { it.startsWith(MCP_PREFIX) }.map { it.removePrefix(MCP_PREFIX) }
-    val names = (if (state.mcpFor == path) state.mcpServers else emptyList()).union(chosen).sorted()
+    val names = (if (state.mcpFor == state.loadedFor(path)) state.mcpServers else emptyList()).union(chosen).sorted()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         names.forEach { name ->
             FilterChip(
@@ -531,7 +535,7 @@ private fun PluginChoice(state: NewConversationState, selection: List<String>, o
 @Composable
 private fun AgentChoice(state: NewConversationState, path: String, selection: List<String>, onToggle: (String) -> Unit) {
     val chosen = selection.firstOrNull { it.startsWith(AGENT_PREFIX) }?.removePrefix(AGENT_PREFIX)
-    val agents = if (state.agentsFor == path) state.agents.filter { it.problem.isEmpty() } else emptyList()
+    val agents = if (state.agentsFor == state.loadedFor(path)) state.agents.filter { it.problem.isEmpty() } else emptyList()
     if (agents.isEmpty() && chosen == null) {
         Text(stringResource(R.string.agents_none), color = CccColors.Muted, style = MaterialTheme.typography.bodySmall)
         return
@@ -592,7 +596,7 @@ private fun SessionList(state: NewConversationState, path: String, chosen: Strin
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.sessions), style = MaterialTheme.typography.titleSmall, color = CccColors.Title,
             fontWeight = FontWeight.Bold)
-        if (state.sessionsFor == path && state.sessions.isEmpty()) {
+        if (state.sessionsFor == state.loadedFor(path) && state.sessions.isEmpty()) {
             Text(stringResource(R.string.sessions_none), color = CccColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
         state.sessions.take(20).forEach { session ->
