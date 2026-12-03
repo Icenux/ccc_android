@@ -334,8 +334,12 @@ open class ScreenshotsTest {
             ConversationsScreen(home.copy(tab = HomeTab.TASKS), ListDetail.DEFAULT, null, SnackbarHostState(), listActions)
             NewConversationSheet(
                 NewConversationState(launchOptions, listOf("/home/you/projects/shop-api", "/home/you/projects/docs-site"),
-                    LaunchPresets(presets = listOf(LaunchChoice(listOf("perm_plan", "model_opus"), name = "Review"),
-                        LaunchChoice(listOf("perm_skip", "model_sonnet"), name = "Quick fix")))),
+                    presets = LaunchPresets(presets = listOf(LaunchChoice(listOf("perm_plan", "model_opus"), name = "Review"),
+                        LaunchChoice(listOf("perm_skip", "model_sonnet"), name = "Quick fix"))),
+                    accounts = io.github.icenux.ccc.data.Accounts(listOf(
+                        io.github.icenux.ccc.data.Account("", color = "#5f87ff"),
+                        io.github.icenux.ccc.data.Account("work", "work", color = "#5fd75f")), default = "work"),
+                    allowed = io.github.icenux.ccc.data.AllowedFolders(listOf("/home/you/projects"), roots = true)),
                 SnackbarHostState(), {}, {}, {}, {}, {},
             )
         }
@@ -730,10 +734,10 @@ open class ScreenshotsTest {
                     LaunchOption("session_resume", "Resume selected…"), LaunchOption("session_from_pr", "From pull request…"))),
                 LaunchGroup("session_extra", "", exclusive = false, required = false,
                     options = listOf(LaunchOption("fork", "As a copy (fork)"))),
-                LaunchGroup("permissions", "Permissions", exclusive = true, required = true, options = listOf(
+                LaunchGroup("permissions", "Permissions", exclusive = true, required = true, color = "#d78787", options = listOf(
                     LaunchOption("perm_skip", "Bypass permissions"), LaunchOption("perm_accept_edits", "Accept edits"),
                     LaunchOption("perm_plan", "Plan"))),
-                LaunchGroup("model", "Model", exclusive = true, required = false, options = listOf(
+                LaunchGroup("model", "Model", exclusive = true, required = false, color = "#5f87ff", options = listOf(
                     LaunchOption("model_opus", "Opus"), LaunchOption("model_sonnet", "Sonnet"),
                     LaunchOption("model_haiku", "Haiku"), LaunchOption("model_fable", "Fable"))),
                 LaunchGroup("plugins", "Plugins", exclusive = false, required = false,
