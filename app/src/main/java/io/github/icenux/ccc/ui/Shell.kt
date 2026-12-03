@@ -38,24 +38,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material3.DrawerState
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Add
@@ -84,9 +80,8 @@ import io.github.icenux.ccc.R
 import io.github.icenux.ccc.ui.theme.CccColors
 import io.github.icenux.ccc.ui.theme.effects
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-/** The four places of the bottom bar. More opens the side menu. */
+/** The four places of the bottom bar. More opens the menu (a window over the screen, #82). */
 enum class Dest { DASHBOARD, CHATS, ANALYTICS, MORE }
 
 /** Which place of the bottom bar a screen belongs to (the lit one). */
@@ -134,65 +129,49 @@ class ShellActions(
 )
 
 /**
- * Around every screen: the side menu (opened by "More" in the bottom bar or a swipe) and the bottom bar.
+ * Around every screen: the bottom bar and the menu. The menu has no edge to pull it out from (#82): only "More" in the
+ * bottom bar opens it, as a window over the screen; a tap beside it, Back or a choice closes it.
  * The screens inside keep their own Scaffold; the bar's room is taken away from their insets here.
  */
 @Composable
 fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -> Unit) {
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
+    var menu by rememberSaveable { mutableStateOf(false) }
     val bar = hasBottomBar(state.screen)
     val selected = destOf(state.screen, state.home.tab)
-    val close: () -> Unit = { scope.launch { drawer.close() } }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val go: (Dest) -> Unit = { dest ->
         when (dest) {
             Dest.DASHBOARD -> actions.tab(HomeTab.DASHBOARD)
             Dest.CHATS -> actions.tab(HomeTab.CONVERSATIONS)
             Dest.ANALYTICS -> actions.screen(Screen.Analytics)
-            Dest.MORE -> scope.launch { drawer.open() }
+            Dest.MORE -> {
+                // The keyboard goes away under the window.
+                keyboard?.hide()
+                focus.clearFocus()
+                menu = true
+            }
         }
     }
     // Only the places themselves (not a conversation or a tool opened from them) go to the next one by a swipe.
     val swipeable = state.swipeTabs && bar && selected != Dest.MORE &&
         (state.screen == Screen.Conversations || state.screen == Screen.Analytics)
-    // A swipe on the menu puts the keyboard away as soon as the menu starts to move.
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    LaunchedEffect(drawer) {
-        var closedAt = Float.NaN
-        androidx.compose.runtime.snapshotFlow { drawer.currentOffset }.collect { offset ->
-            if (offset.isNaN()) return@collect
-            if (closedAt.isNaN() || offset < closedAt) closedAt = offset
-            if (offset > closedAt + 1f) {
-                keyboard?.hide()
-                focus.clearFocus()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)
+                    .then(if (swipeable) Modifier.swipeBetween(selected, go) else Modifier),
+            ) { content() }
+            if (bar) {
+                CccBottomBar(if (menu) Dest.MORE else selected, go)
             }
         }
-    }
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        // With swiping between the places the menu opens by the bar's More (or a swipe right on the first place);
-        // an open menu still closes by a swipe.
-        gesturesEnabled = state.screen != Screen.Setup && (!swipeable || drawer.isOpen),
-        scrimColor = Color.Black.copy(alpha = 0.62f),
-        drawerContent = {
-            SideMenu(state, actions, drawer, onClose = close) { go ->
-                close()
-                go(actions)
-            }
-        },
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)
-                        .then(if (swipeable) Modifier.swipeBetween(selected, go) else Modifier),
-                ) { content() }
-                if (bar) {
-                    CccBottomBar(selected, go)
-                }
+        if (menu && state.screen != Screen.Setup) {
+            MenuWindow(state, actions, onClose = { menu = false }) { choice ->
+                menu = false
+                choice(actions)
             }
         }
     }
@@ -200,15 +179,16 @@ fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -
 
 /**
  * The place next to [selected] in the bottom bar's order for a swipe of [dx] pixels: a swipe left goes right
- * (Dashboard → Chats → Analytics → More, the menu), a swipe right goes back; a swipe right on the first place
- * opens the menu, which comes from the left. Null for a swipe shorter than [threshold].
+ * (Dashboard → Chats → Analytics), a swipe right goes back. The menu is never pulled out by a swipe (#82): it opens by
+ * "More". Null for a swipe shorter than [threshold] or past the first / last place.
  */
 internal fun swipeTarget(selected: Dest, dx: Float, threshold: Float): Dest? {
-    val order = Dest.entries
+    val order = Dest.entries.filter { it != Dest.MORE }
     val i = order.indexOf(selected)
     return when {
+        i < 0 -> null
         dx <= -threshold -> order.getOrNull(i + 1)
-        dx >= threshold -> order.getOrNull(i - 1) ?: Dest.MORE
+        dx >= threshold -> order.getOrNull(i - 1)
         else -> null
     }
 }
@@ -309,8 +289,9 @@ private class MenuEntry(
     val go: (ShellActions) -> Unit,
 )
 
+/** The menu (#82): a window rising over the screen above the bottom bar, its "More" end; the screen stays under it. */
 @Composable
-private fun SideMenu(state: ShellState, actions: ShellActions, drawer: DrawerState, onClose: () -> Unit, onGo: (((ShellActions) -> Unit)) -> Unit) {
+private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> Unit, onGo: (((ShellActions) -> Unit)) -> Unit) {
     val home = state.home
     val onMain = state.screen == Screen.Conversations
     val screen = state.screen
@@ -334,31 +315,52 @@ private fun SideMenu(state: ShellState, actions: ShellActions, drawer: DrawerSta
         MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) },
     )
     // The entries jump in one after another (30 ms apart) each time the menu opens.
-    val opening = drawer.targetValue == DrawerValue.Open
-    ModalDrawerSheet(
-        modifier = Modifier.widthIn(max = 330.dp),
-        drawerContainerColor = CccColors.Background,
-        drawerShape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp),
-        windowInsets = WindowInsets(0),
-    ) {
-        Column(
+    val opening = true
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    run {
+        val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+        val none = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Box(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp),
+                .background(Color.Black.copy(alpha = 0.5f))
+                .clickable(none, indication = null, onClick = onClose),
         ) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Spacer(Modifier.height(12.dp))
-                MenuHeader(state, actions, onClose)
-                var index = 0
-                Caption(stringResource(R.string.menu_section_ccc), Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp))
-                places.forEach { entry -> MenuRow(entry, index++, opening, big = true) { onGo(entry.go) } }
-                Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp))
-                system.forEach { entry -> MenuRow(entry, index++, opening, big = false) { onGo(entry.go) } }
-                Spacer(Modifier.height(12.dp))
+            androidx.compose.animation.AnimatedVisibility(
+                shown,
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    // Above the bottom bar (60 dp and its margins), at the "More" end.
+                    .padding(start = 16.dp, end = 16.dp, bottom = 84.dp, top = 12.dp)
+                    .statusBarsPadding(),
+                enter = androidx.compose.animation.slideInVertically { it / 4 } + androidx.compose.animation.fadeIn() +
+                    androidx.compose.animation.scaleIn(initialScale = 0.92f,
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+            ) {
+                HudPanel(
+                    Modifier
+                        .widthIn(max = 380.dp)
+                        .fillMaxWidth()
+                        .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.82f).dp)
+                        // A tap inside isn't one beside it.
+                        .clickable(none, indication = null) {},
+                    accent = CccColors.Cyan,
+                    brackets = false,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        MenuHeader(state, actions, onClose)
+                        var index = 0
+                        Caption(stringResource(R.string.menu_section_ccc), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+                        places.forEach { entry -> MenuRow(entry, index++, opening, big = true) { onGo(entry.go) } }
+                        Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+                        system.forEach { entry -> MenuRow(entry, index++, opening, big = false) { onGo(entry.go) } }
+                        Spacer(Modifier.height(8.dp))
+                        MenuFooter(state, actions)
+                    }
+                }
             }
-            MenuFooter(state, actions)
         }
     }
 }
@@ -397,7 +399,7 @@ private fun MenuHeader(state: ShellState, actions: ShellActions, onClose: () -> 
             }
             DaemonLine(state.home, actions.restart)
         }
-        FrameIconButton(onClose) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.close), tint = CccColors.Dim) }
+        FrameIconButton(onClose) { Icon(Icons.Filled.Close, stringResource(R.string.close), tint = CccColors.Dim) }
     }
 }
 
@@ -416,7 +418,7 @@ private fun MenuRow(entry: MenuEntry, index: Int, opening: Boolean, big: Boolean
             .fillMaxWidth()
             .graphicsLayer {
                 alpha = shown.value
-                translationX = (1f - shown.value) * -28.dp.toPx()
+                translationY = (1f - shown.value) * 12.dp.toPx()
             }
             .padding(vertical = if (big) 2.dp else 0.dp)
             .clip(shape)
@@ -470,12 +472,5 @@ private fun MenuFooter(state: ShellState, actions: ShellActions) {
                 UsageCard(usage)
             }
         }
-        Text(
-            stringResource(R.string.menu_swipe_close),
-            Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.labelSmall,
-            color = CccColors.Faint,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
     }
 }

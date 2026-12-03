@@ -411,7 +411,6 @@
     <string name="menu_effects">Záře a animace</string>
     <string name="swipe_tabs">Přepínat karty přejetím doleva / doprava</string>
     <string name="enter_sends">Enter odesílá zprávu v chatu</string>
-    <string name="menu_swipe_close">Zavřeš tažením doleva</string>
     <string name="conversations_count">konverzací: %1$d</string>
     <string name="sessions_count">relací: %1$d</string>
     <string name="stat_chats">chaty</string>
