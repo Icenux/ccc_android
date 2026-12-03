@@ -111,6 +111,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
+import io.github.icenux.ccc.data.Account
+import io.github.icenux.ccc.data.insideAllowed
 import io.github.icenux.ccc.data.LaunchGroup
 import io.github.icenux.ccc.data.ListDetail
 import io.github.icenux.ccc.data.NewConversation
@@ -186,6 +188,10 @@ fun NewConversationSheet(
     var worktree by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val options = state.options
+    // The account: as ccc's window, the default one (★) preselected; the choice only once accounts were added there.
+    var account by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.accounts) { if (account == null) account = state.accounts?.default }
+    val accounts = state.accounts?.accounts.orEmpty().takeIf { it.size > 1 }
     // As ccc's window: the last choice first, else the defaults.
     LaunchedEffect(options, state.presets) {
         if (options != null && selection.isEmpty()) {
@@ -195,7 +201,9 @@ fun NewConversationSheet(
         }
     }
     val resume = RESUME in selection
-    val folderDenied = state.folderDenied.isNotEmpty() && state.deniedFor == path.trim()
+    // Outside the folders ccc allows the app (ccc api roots): told at once, Start stays off; the server checks again.
+    val outsideAllowed = state.allowed != null && path.isNotBlank() && !insideAllowed(path, state.allowed.folders)
+    val folderDenied = outsideAllowed || (state.folderDenied.isNotEmpty() && state.deniedFor == path.trim())
     // As ccc: an own worktree only with a new session (or from a pull request) and with all permission checks bypassed.
     val worktreeFits = (SESSION_NEW in selection || FROM_PR in selection) && "perm_skip" in selection
     // The path is typed letter by letter: ask once it rests. Asking about the folder (its sessions) also tells at once
@@ -275,11 +283,18 @@ fun NewConversationSheet(
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = CccFonts.Mono),
             )
-            if (state.projects.isNotEmpty()) {
+            if (outsideAllowed) {
+                Text(stringResource(R.string.folder_not_allowed), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            state.allowed?.let { allowed -> AllowedFolders(allowed.folders, path) { path = it } }
+            // Only those the app may start in (an older ccc doesn't say which: all of them).
+            val recent = state.projects.filter { state.allowed == null || insideAllowed(it, state.allowed.folders) }
+            if (recent.isNotEmpty()) {
                 // As the TUI's "Recent directories": whole paths, one tap fills the folder.
                 Text(stringResource(R.string.recent_folders), style = MaterialTheme.typography.labelMedium, color = CccColors.Muted)
                 Column {
-                    state.projects.forEach { project ->
+                    recent.forEach { project ->
                         Text(
                             project,
                             Modifier.fillMaxWidth().clickable { path = project }.padding(vertical = 8.dp, horizontal = 4.dp),
@@ -319,9 +334,10 @@ fun NewConversationSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (folderDenied) {
+            if (folderDenied && !outsideAllowed) {
                 Text(state.folderDenied, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
+            accounts?.let { listed -> AccountChoice(listed, state.accounts?.default.orEmpty(), account) { account = it } }
             options?.groups?.forEach { group ->
                 OptionGroup(group, selection) { selection = toggle(group, selection, it, options.groups) }
                 if (group.key == "mcp" && mcpOn) {
@@ -365,7 +381,8 @@ fun NewConversationSheet(
                 CccButton(
                     onClick = {
                         onCreate(NewConversation(path.trim(), name.trim(), selection, pr.trim(),
-                            if (resume) sessionId else "", remote, autoContinue, prompt, worktree && worktreeFits))
+                            if (resume) sessionId else "", remote, autoContinue, prompt, worktree && worktreeFits,
+                            account = if (accounts != null) account else null))
                     },
                     enabled = path.isNotBlank() && !state.creating && !folderDenied && (!resume || sessionId.isNotEmpty()),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(56.dp),
@@ -390,7 +407,9 @@ private fun OptionGroup(group: LaunchGroup, selection: List<String>, onToggle: (
     if (group.key == "session_extra" && SESSION_NEW in selection) return  // nothing to copy from
     Column {
         if (group.title.isNotEmpty()) {
-            Text(group.title, style = MaterialTheme.typography.titleSmall, color = CccColors.Title, fontWeight = FontWeight.Bold)
+            // Permissions, Model and Effort in their colours, as in the TUI's window (ccc #337).
+            Text(group.title, style = MaterialTheme.typography.titleSmall, color = group.argb?.let(::Color) ?: CccColors.Title,
+                fontWeight = FontWeight.Bold)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.forEach { option ->
@@ -398,6 +417,59 @@ private fun OptionGroup(group: LaunchGroup, selection: List<String>, onToggle: (
                     selected = option.key in selection,
                     onClick = { onToggle(option.key) },
                     label = { Text(option.label) },
+                    colors = chipColors(),
+                )
+            }
+        }
+    }
+}
+
+/** The folders the app may start a conversation in (and inside them): one tap fills the folder, to go on typing in it. */
+@Composable
+private fun AllowedFolders(folders: List<String>, path: String, onPick: (String) -> Unit) {
+    Text(stringResource(R.string.allowed_folders), style = MaterialTheme.typography.labelMedium, color = CccColors.Muted)
+    if (folders.isEmpty()) {
+        Text(stringResource(R.string.allowed_folders_none), color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    Column {
+        folders.forEach { folder ->
+            val inside = path.trim().trimEnd('/').let { it == folder || it.startsWith("$folder/") }
+            Text(
+                folder,
+                Modifier.fillMaxWidth().clickable { onPick("$folder/") }.padding(vertical = 8.dp, horizontal = 4.dp),
+                fontFamily = CccFonts.Mono,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (inside) CccColors.Title else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (inside) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            HorizontalDivider(color = CccColors.Line)
+        }
+    }
+    Text(stringResource(R.string.allowed_folders_help), style = MaterialTheme.typography.bodySmall, color = CccColors.Dim)
+}
+
+/**
+ * The Claude account to start under, as in the TUI's window: each name in its colour, ★ on the default one. Accounts are
+ * added on the computer only (they need a login there).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccountChoice(accounts: List<Account>, default: String, chosen: String?, onPick: (String) -> Unit) {
+    Column {
+        Text(stringResource(R.string.claude_account), style = MaterialTheme.typography.titleSmall, color = CccColors.Title,
+            fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            accounts.forEach { a ->
+                val name = a.name.ifEmpty { stringResource(R.string.account_inherited) } +
+                    (if (a.kind == "command") " (API)" else "") + (if (a.name == default && default.isNotEmpty()) " ★" else "")
+                FilterChip(
+                    selected = a.name == (chosen ?: default),
+                    onClick = { onPick(a.name) },
+                    label = { Text(name, color = a.argb?.let(::Color) ?: Color.Unspecified) },
                     colors = chipColors(),
                 )
             }

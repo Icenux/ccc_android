@@ -693,7 +693,8 @@ internal fun ConversationCard(
                     Text(
                         conversation.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = CccColors.Text,
+                        // In the colour of the Claude account it runs under, as in the TUI's list (ccc #362).
+                        color = conversation.accountArgb?.let(::Color) ?: CccColors.Text,
                         fontWeight = if (conversation.unseen) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

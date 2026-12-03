@@ -115,6 +115,12 @@
     <!-- Nová konverzace -->
     <string name="folder">Složka na počítači</string>
     <string name="recent_folders">Naposledy použité</string>
+    <string name="allowed_folders">Povolené složky</string>
+    <string name="allowed_folders_help">Konverzaci lze spustit jen v těchto složkách a v nich. Další se povolují na počítači: ccc api roots --add SLOŽKA</string>
+    <string name="allowed_folders_none">Pro aplikaci zatím není povolená žádná složka. Povol ji na počítači: ccc api roots --add SLOŽKA</string>
+    <string name="folder_not_allowed">Tato složka není mezi povolenými: konverzaci tu spustit nejde.</string>
+    <string name="claude_account">Účet Claude</string>
+    <string name="account_inherited">Jak byl spuštěn ccc</string>
     <string name="name_optional">Název (nepovinný: podle složky)</string>
     <string name="pull_request">Pull request (číslo nebo URL)</string>
     <string name="remote_control">Vzdálené ovládání (telefon / claude.ai)</string>
