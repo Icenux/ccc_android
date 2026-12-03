@@ -117,6 +117,12 @@
     <!-- A new conversation -->
     <string name="folder">Folder on the computer</string>
     <string name="recent_folders">Recently used</string>
+    <string name="allowed_folders">Allowed folders</string>
+    <string name="allowed_folders_help">Conversations can be started only in these folders and inside them. More are allowed on the computer: ccc api roots --add FOLDER</string>
+    <string name="allowed_folders_none">No folder is allowed for the app yet. Allow one on the computer: ccc api roots --add FOLDER</string>
+    <string name="folder_not_allowed">This folder is not among the allowed ones: the conversation can\'t be started here.</string>
+    <string name="claude_account">Claude account</string>
+    <string name="account_inherited">As ccc was started</string>
     <string name="name_optional">Name (optional: the folder\'s)</string>
     <string name="pull_request">Pull request (number or URL)</string>
     <string name="remote_control">Remote control (phone / claude.ai)</string>
