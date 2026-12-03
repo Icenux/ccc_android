@@ -117,7 +117,8 @@ private const val PREVIEW_LINES = 3
 class ConversationActions(
     val back: () -> Unit,
     val send: (String, () -> Unit) -> Unit,
-    val retry: () -> Unit,
+    /** The text to show when ccc had nothing to retry. */
+    val retry: (String) -> Unit,
     val loadOlder: () -> Unit,
     val decide: (Permission, String) -> Unit,
     val archive: (Boolean) -> Unit,
@@ -202,7 +203,8 @@ fun ConversationScreen(
                     }
                 }
                 if (detail != null && detail.state in RETRYABLE && !archived) {
-                    FrameIconButton(actions.retry) { Icon(Icons.Filled.Refresh, stringResource(R.string.retry), tint = CccColors.Cyan) }
+                    val notRetried = stringResource(R.string.nothing_to_retry)
+                    FrameIconButton({ actions.retry(notRetried) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.retry), tint = CccColors.Cyan) }
                 }
                 if (detail != null) {
                     Box {
@@ -294,9 +296,10 @@ fun ConversationScreen(
                         }
                     }
                 }
-                if ((working || queuedCount > 0) && draft.text.isNotBlank() && !state.sending &&
+                if (draft.text.isNotBlank() && !state.sending &&
                     (detail?.deliveryMode == "interactive" || detail?.deliveryMode == "remote_control")) {
-                    // Send at once, past the queue: a bolt, its meaning is the description read by accessibility / long press.
+                    // Send at once, past the queue — always offered, also while ccc holds the conversation (a limit
+                    // wait) with nothing queued yet: a bolt, its meaning is the description read by accessibility.
                     val sendNowLabel = stringResource(R.string.send_immediately)
                     IconButton(
                         onClick = { actions.sendNow(draft.text) { draft = TextFieldValue("") } },
