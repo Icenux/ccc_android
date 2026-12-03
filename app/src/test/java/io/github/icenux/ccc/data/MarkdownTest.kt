@@ -75,4 +75,13 @@ class MarkdownTest {
         assertEquals(listOf(MdBlock.Table(listOf("| a | b |", "|---|---|", "| 1 | 2 |"))),
             Markdown.parse("| a | b |\n|---|---|\n| 1 | 2 |"))
     }
+
+    @Test
+    fun `task list items show a box instead of the bullet`() {
+        assertEquals(
+            listOf(MdBlock.Item(0, "☐", listOf(MdSpan("coffee"))), MdBlock.Item(0, "☑", listOf(MdSpan("milk"))),
+                MdBlock.Item(0, "•", listOf(MdSpan("plain")))),
+            Markdown.parse("- [ ] coffee\n- [x] milk\n- plain"),
+        )
+    }
 }

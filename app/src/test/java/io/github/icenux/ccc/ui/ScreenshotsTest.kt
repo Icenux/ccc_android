@@ -212,7 +212,7 @@ open class ScreenshotsTest {
     }
 
     @Test
-    fun notes() = shot("notes", "Shopping list") {
+    fun notes() = shot("notes", "ideas/api-for-android") {
         NotesScreen(notesState, SnackbarHostState(), notesActions)
     }
 

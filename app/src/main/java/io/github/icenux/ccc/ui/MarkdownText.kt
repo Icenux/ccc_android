@@ -38,11 +38,15 @@ import io.github.icenux.ccc.data.MdBlock
 import io.github.icenux.ccc.data.MdSpan
 import io.github.icenux.ccc.ui.theme.CccColors
 
-/** Claude's answer as formatted text: headings, lists, code, bold … instead of the raw Markdown marks. */
+/**
+ * Claude's answer as formatted text: headings, lists, code, bold … instead of the raw Markdown marks. [document]: a
+ * Markdown file (a note) — a blank line between paragraphs shows as one, as a rendered .md does; in a chat answer the
+ * blocks sit closer.
+ */
 @Composable
-fun MarkdownText(text: String, modifier: Modifier = Modifier) {
+fun MarkdownText(text: String, modifier: Modifier = Modifier, document: Boolean = false) {
     val blocks = remember(text) { Markdown.parse(text) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (document) 14.dp else 6.dp)) {
         blocks.forEach { Block(it) }
     }
 }

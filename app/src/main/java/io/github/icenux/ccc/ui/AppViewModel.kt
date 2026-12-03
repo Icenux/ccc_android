@@ -69,6 +69,8 @@ sealed interface Screen {
     data object Subagents : Screen
     /** ccc's own Markdown notes, shared with the computer (ccc #223). */
     data object Notes : Screen
+    /** The notes' archive (ccc's archived-notes/). */
+    data object NotesArchive : Screen
     data object Analytics : Screen
     data object CccSettings : Screen
     /** A conversation's Claude Code, live. */
@@ -495,6 +497,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             Screen.Routines -> more.loadRoutines()
             Screen.Subagents -> more.openSubagents()
             Screen.Notes -> { more.closeNote(); more.openNotes() }
+            Screen.NotesArchive -> { more.closeNote(); more.openNotes(archived = true) }
             Screen.Analytics -> more.loadAnalytics()
             Screen.CccSettings -> { more.clearSettings(); more.loadSettings() }
             is Screen.Terminal -> more.openTerminal(screen.id, { api }, { foreground && _screens.value.lastOrNull() == screen })
