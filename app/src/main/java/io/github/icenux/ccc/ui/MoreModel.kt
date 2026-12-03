@@ -56,6 +56,8 @@ data class NotesState(
     val query: String = "",
     val notes: List<Note>? = null,
     val open: Note? = null,
+    /** The notes' archive instead of the list: its notes are read, restored or removed, not written. */
+    val archived: Boolean = false,
 )
 
 /**
@@ -164,18 +166,30 @@ class MoreModel(
 
     // --- notes (ccc's Markdown files, ccc #223) ----------------------------------------------------
 
-    fun openNotes() = loadNotes(_notes.value.query)
+    /** The list, or with [archived] the notes' archive. */
+    fun openNotes(archived: Boolean = false) {
+        if (_notes.value.archived != archived) _notes.update { NotesState(query = it.query, archived = archived) }
+        loadNotes(_notes.value.query)
+    }
 
     fun loadNotes(query: String) {
         _notes.update { it.copy(query = query) }
+        val archived = _notes.value.archived
         go { api ->
-            val found = api.notes(query)
-            _notes.update { if (it.query == query) it.copy(notes = found) else it }
+            val found = api.notes(query, archived)
+            _notes.update { if (it.query == query && it.archived == archived) it.copy(notes = found) else it }
         }
     }
 
     /** Open one note whole (the list has no text). */
-    fun openNote(path: String) = go { api -> _notes.update { it.copy(open = api.note(path)) } }
+    fun openNote(path: String) = go { api -> _notes.update { it.copy(open = api.note(path, it.archived)) } }
+
+    /** Into the archive, or ([archived] false) back into the list; the note closes. */
+    fun archiveNote(note: Note, archived: Boolean) = go { api ->
+        api.archiveNote(note.path, archived)
+        _notes.update { it.copy(open = null) }
+        loadNotes(_notes.value.query)
+    }
 
     /** Start a note under [typed] (a name, folders with /); nothing exists until it is saved. */
     fun newNote(typed: String) {
@@ -226,6 +240,12 @@ class MoreModel(
     fun renameNote(note: Note, typed: String, then: (Boolean) -> Unit = {}) {
         val to = Note.pathOf(typed)
         if (to.isEmpty() || to == note.path) return
+        if (note.isNew) {
+            // Not on the computer yet: it is only named again (what is typed stays).
+            _notes.update { it.copy(open = it.open?.copy(path = to)) }
+            then(true)
+            return
+        }
         scope.launch {
             val ok = run { api -> _notes.update { it.copy(open = api.renameNote(note.path, to)) } }
             if (ok) loadNotes(_notes.value.query)
@@ -234,7 +254,7 @@ class MoreModel(
     }
 
     fun deleteNote(note: Note) = go { api ->
-        api.deleteNote(note.path)
+        api.deleteNote(note.path, _notes.value.archived)
         _notes.update { it.copy(open = null) }
         loadNotes(_notes.value.query)
     }
