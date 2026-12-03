@@ -103,9 +103,8 @@ class CccApi(
         post<Unit>("conversations/$id/messages", json.encodeToString(TextBody.serializer(), TextBody(text)))
     }
 
-    suspend fun retry(id: Int) {
-        post<Unit>("conversations/$id/retry", "{}")
-    }
+    /** False when ccc had nothing to retry (the conversation was neither stopped nor waiting). */
+    suspend fun retry(id: Int): Boolean = post<Retried>("conversations/$id/retry", "{}").retried
 
     suspend fun markSeen(id: Int) {
         post<Unit>("conversations/$id/seen", "{}")
@@ -371,8 +370,13 @@ class CccApi(
         get("conversations/$id/terminal" + if (history > 0) "?history=$history" else "")
 
     /** Text into the conversation's Claude Code as one paste (and Enter, unless [submit] is false). */
-    suspend fun terminalPaste(id: Int, text: String, submit: Boolean): Terminal =
-        post("conversations/$id/terminal", body("paste" to JsonPrimitive(text), "submit" to JsonPrimitive(submit)))
+    /**
+     * [now]: Claude Code's own "send now" (Ctrl+X Ctrl+S) instead of Enter — Claude looks at it at once, where Enter while it
+     * works only queues it until the turn ends. An older ccc ignores it and presses Enter.
+     */
+    suspend fun terminalPaste(id: Int, text: String, submit: Boolean, now: Boolean = false): Terminal =
+        post("conversations/$id/terminal",
+            body("paste" to JsonPrimitive(text), "submit" to JsonPrimitive(submit), "now" to JsonPrimitive(now)))
 
     /** tmux key names: Enter, Escape, Tab, BTab, Up, Down, Left, Right, C-c … */
     suspend fun terminalKeys(id: Int, keys: List<String>): Terminal =
