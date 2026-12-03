@@ -148,9 +148,21 @@ data class ConversationState(
     val mentions: List<String> = emptyList(),
     /** A question Claude Code asks in its terminal (not an approval of ccc's), read from the screen. */
     val prompt: io.github.icenux.ccc.data.TerminalPrompt? = null,
+    /** The quick look at the tokens (its account's limits, the context), loaded when opened; null: not opened. */
+    val peek: UsagePeek? = null,
 ) {
     val hasOlder: Boolean get() = (messages.firstOrNull()?.index ?: 0) > 0
 }
+
+/** The usage window of a conversation: its account's limits as Anthropic reports them and its context fill. */
+data class UsagePeek(
+    val loading: Boolean = true,
+    /** null when not loaded or unknown. */
+    val usage: io.github.icenux.ccc.data.Usage? = null,
+    /** Whether the account's Claude Code reports the context to ccc (unknown / older ccc: null). */
+    val statusline: Boolean? = null,
+    val connecting: Boolean = false,
+)
 
 data class NewConversationState(
     val options: LaunchOptions? = null,
@@ -995,6 +1007,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             _conversation.update { it?.copy(sending = false) }
             if (sent) onSent()
+        }
+    }
+
+    /** Load the quick look at the tokens: the limits of the conversation's own account, never the default one's. */
+    fun peekUsage() {
+        val state = _conversation.value ?: return
+        val client = api ?: return
+        val account = state.detail?.account
+        _conversation.update { if (it?.id == state.id) it.copy(peek = UsagePeek()) else it }
+        viewModelScope.launch {
+            val usage = async { runCatching { client.usage(account) }.getOrNull() }
+            val accounts = async { runCatching { client.accounts() }.getOrNull() }
+            val connected = accounts.await()?.accounts?.firstOrNull { it.name == (account ?: accounts.await()?.default) }?.statusline
+            val loaded = UsagePeek(loading = false, usage = usage.await(), statusline = connected)
+            _conversation.update { if (it?.id == state.id) it.copy(peek = loaded) else it }
+        }
+    }
+
+    /** Connect ccc's status line for the conversation's account, so its context is reported from the next answer on. */
+    fun connectStatusline(done: String) {
+        val state = _conversation.value ?: return
+        val client = api ?: return
+        val account = state.detail?.account ?: return
+        _conversation.update { if (it?.id == state.id) it.copy(peek = it.peek?.copy(connecting = true)) else it }
+        viewModelScope.launch {
+            val connected = guard { client.connectStatusline(account) }
+            if (connected) _message.value = done
+            _conversation.update {
+                if (it?.id != state.id) it
+                else it.copy(peek = it.peek?.copy(connecting = false, statusline = if (connected) true else it.peek.statusline))
+            }
         }
     }
 

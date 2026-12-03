@@ -400,7 +400,8 @@ class CccApi(
         post<Unit>("permissions/$permissionId", json.encodeToString(DecisionBody.serializer(), DecisionBody(decision)))
     }
 
-    suspend fun usage(): Usage? = get("usage")
+    /** The usage limits of an account (null: the default one), as Anthropic reports them; null when unknown. */
+    suspend fun usage(account: String? = null): Usage? = get("usage", withAccount(emptyMap(), account))
 
     suspend fun projects(): List<String> = get("projects")
 
@@ -408,6 +409,10 @@ class CccApi(
 
     /** The Claude accounts a new conversation can run under (ccc #239; older ccc: 404). */
     suspend fun accounts(): Accounts = get("accounts")
+
+    /** Connect ccc's status line in an account's Claude Code: its conversations then report their context (older ccc: 404). */
+    suspend fun connectStatusline(account: String): StatuslineConnected =
+        post("accounts/statusline", json.encodeToString(AccountBody.serializer(), AccountBody(account)))
 
     /** Where the app may start a conversation (ccc api roots; older ccc: 404). */
     suspend fun allowedFolders(): AllowedFolders = get("allowed-folders")
@@ -477,6 +482,9 @@ class CccApi(
 
     @Serializable
     private data class NameBody(val name: String?)
+
+    @Serializable
+    private data class AccountBody(val account: String)
 
     @Serializable
     private data class RenameBody(val old: String, val new: String)

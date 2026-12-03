@@ -219,8 +219,15 @@ data class ConversationDetail(
     val context: ContextFill? = null,
     /** The model Claude Code works with, as its status line names it ("Opus 4.7"; not reported: null). */
     val model: String? = null,
+    /** The Claude account it runs under ("" = the one ccc was started with; older ccc: null). */
+    val account: String? = null,
+    /** That account's colour, #rrggbb (none: null). */
+    @SerialName("account_color") val accountColor: String? = null,
+    /** Tokens it used today. */
+    @SerialName("tokens_today") val tokensToday: Long = 0,
 ) {
     val state: ConversationStatus get() = effectiveState(status, liveBusy)
+    val accountArgb: Int? get() = argbOf(accountColor)
 }
 
 /** One transcript event: kind is "human", "assistant_text", "tool_call" or "tool_result". */
@@ -248,6 +255,10 @@ data class Usage(
     @SerialName("five_hour") val fiveHour: UsageWindow? = null,
     @SerialName("seven_day") val sevenDay: UsageWindow? = null,
     @SerialName("per_model") val perModel: List<ModelUsage> = emptyList(),
+    /** Whose limits these are ("" = the account ccc was started with; older ccc: null). */
+    val account: String? = null,
+    /** The plan as the account's login says (pro, max, …; unknown: ""). */
+    val plan: String = "",
 )
 
 @Serializable
@@ -280,9 +291,15 @@ data class Account(
     val kind: String = "claude",
     /** #rrggbb or null: the names of its conversations are shown in it. */
     val color: String? = null,
+    /** Whether its Claude Code reports the context fill to ccc (unknown, not Claude Code or older ccc: null). */
+    val statusline: Boolean? = null,
 ) {
     val argb: Int? get() = argbOf(color)
 }
+
+/** POST /accounts/statusline. */
+@Serializable
+data class StatuslineConnected(val account: String = "", val statusline: Boolean = true)
 
 /** GET /accounts: the accounts and the one preselected for new conversations. */
 @Serializable
