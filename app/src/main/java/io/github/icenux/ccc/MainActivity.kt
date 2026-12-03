@@ -576,6 +576,7 @@ private fun App(model: AppViewModel) {
                 onLoadSessions = model::loadSessions,
                 onLoadMcpServers = model::loadMcpServers,
                 onLoadAgents = model::loadAgents,
+                onAccount = model::chooseAccount,
                 onCreate = model::create,
             )
         }

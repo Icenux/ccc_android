@@ -152,13 +152,20 @@ class CccApi(
 
     suspend fun launchPresets(): LaunchPresets = get("launch-presets")
 
-    suspend fun mcpServers(path: String): List<String> = get("mcp-servers", mapOf("path" to path))
+    /** Each Claude account has its own MCP servers, plugins, agents and sessions: [account] null = the default one. */
+    private fun withAccount(query: Map<String, String>, account: String?) =
+        if (account == null) query else query + ("account" to account)
 
-    suspend fun plugins(): Plugins = get("plugins")
+    suspend fun mcpServers(path: String, account: String? = null): List<String> =
+        get("mcp-servers", withAccount(mapOf("path" to path), account))
 
-    suspend fun agentsOf(path: String): List<AgentBrief> = get("agents", mapOf("path" to path))
+    suspend fun plugins(account: String? = null): Plugins = get("plugins", withAccount(emptyMap(), account))
 
-    suspend fun sessions(path: String): List<Session> = get("sessions", mapOf("path" to path))
+    suspend fun agentsOf(path: String, account: String? = null): List<AgentBrief> =
+        get("agents", withAccount(mapOf("path" to path), account))
+
+    suspend fun sessions(path: String, account: String? = null): List<Session> =
+        get("sessions", withAccount(mapOf("path" to path), account))
 
     suspend fun tasks(id: Int): Tasks = get("conversations/$id/tasks")
 
