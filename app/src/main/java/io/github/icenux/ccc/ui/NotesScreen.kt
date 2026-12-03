@@ -2,6 +2,17 @@ package io.github.icenux.ccc.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,26 +70,37 @@ class NotesActions(
     val save: (Note, String, (Boolean) -> Unit) -> Unit,
     val rename: (Note, String) -> Unit,
     val delete: (Note) -> Unit,
+    /** Into the notes' archive (true) or back into the list (false). */
+    val archive: (Note, Boolean) -> Unit = { _, _ -> },
 )
+
+/** A note's name as the list shows it: its path without ".md" — never the start of its text. */
+internal fun noteName(note: Note): String = note.path.removeSuffix(".md")
 
 /**
  * ccc's own notes (N in ccc): Markdown files in ccc's folder on the computer, shared with it, so what is written here
  * is in ccc's list a moment later and the other way round. The list on top, a note opens in an editor with a preview.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NotesScreen(state: NotesState, snackbar: SnackbarHostState, actions: NotesActions) {
     val open = state.open
     if (open != null) {
-        NoteEditor(open, snackbar, actions)
+        NoteEditor(open, state.archived, snackbar, actions)
         return
     }
     var creating by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf(state.query) }
+    // The note held down: its menu (archive / restore, delete), and the one to confirm deleting.
+    var held by remember { mutableStateOf<Note?>(null) }
+    var deleting by remember { mutableStateOf<Note?>(null) }
     Scaffold(
-        topBar = { Bar(stringResource(R.string.notes), null, actions.back) },
+        topBar = { Bar(stringResource(if (state.archived) R.string.archive_notes else R.string.notes), null, actions.back) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { creating = true }, containerColor = CccColors.Waiting, contentColor = Color.Black) {
-                Icon(Icons.Filled.Add, stringResource(R.string.note_add))
+            if (!state.archived) {
+                FloatingActionButton(onClick = { creating = true }, containerColor = CccColors.Waiting, contentColor = Color.Black) {
+                    Icon(Icons.Filled.Add, stringResource(R.string.note_add))
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -88,7 +110,10 @@ fun NotesScreen(state: NotesState, snackbar: SnackbarHostState, actions: NotesAc
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { Text(stringResource(R.string.notes_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted) }
+            item {
+                Text(stringResource(if (state.archived) R.string.notes_archive_hint else R.string.notes_hint),
+                    style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+            }
             item {
                 OutlinedTextField(query, { query = it; actions.search(it) }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(R.string.notes_search)) })
@@ -100,26 +125,46 @@ fun NotesScreen(state: NotesState, snackbar: SnackbarHostState, actions: NotesAc
             }
             if (notes.isEmpty()) {
                 item {
-                    Text(stringResource(if (query.isBlank()) R.string.notes_empty else R.string.notes_no_match),
+                    Text(stringResource(when {
+                        query.isNotBlank() -> R.string.notes_no_match
+                        state.archived -> R.string.notes_archive_empty
+                        else -> R.string.notes_empty
+                    }),
                         color = CccColors.Muted, modifier = Modifier.padding(8.dp))
                 }
             }
             items(notes, key = { it.path }) { note ->
-                Card(
-                    onClick = { actions.open(note.path) },
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = CccColors.Surface),
-                    border = BorderStroke(1.dp, CccColors.Line),
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(note.title, color = CccColors.Title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall)
-                        Text("${note.path} · ${note.modified.take(16).replace('T', ' ')}", style = MaterialTheme.typography.labelMedium,
-                            color = CccColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box {
+                    Card(
+                        Modifier.fillMaxWidth().clip(CardDefaults.shape)
+                            .combinedClickable(onClick = { actions.open(note.path) }, onLongClick = { held = note }),
+                        colors = CardDefaults.cardColors(containerColor = CccColors.Surface),
+                        border = BorderStroke(1.dp, CccColors.Line),
+                    ) {
+                        // The note's name only (not the start of its text), and when it changed.
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(noteName(note), color = CccColors.Title, fontWeight = FontWeight.Bold, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                            Text(note.modified.take(16).replace('T', ' '), style = MaterialTheme.typography.labelMedium,
+                                color = CccColors.Muted, maxLines = 1)
+                        }
+                    }
+                    DropdownMenu(expanded = held?.path == note.path, onDismissRequest = { held = null }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (state.archived) R.string.note_restore else R.string.note_archive)) },
+                            onClick = { held = null; actions.archive(note, !state.archived) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete), color = CccColors.Error) },
+                            onClick = { held = null; deleting = note },
+                        )
                     }
                 }
             }
         }
+    }
+    deleting?.let { note ->
+        DeleteNoteDialog(note, onDismiss = { deleting = null }) { deleting = null; actions.delete(note) }
     }
     if (creating) {
         NoteNameDialog(
@@ -147,34 +192,66 @@ private fun NoteNameDialog(title: String, initial: String, onDismiss: () -> Unit
     )
 }
 
-/** One note: its text to write (or the rendered preview), save, rename, delete. */
 @Composable
-private fun NoteEditor(note: Note, snackbar: SnackbarHostState, actions: NotesActions) {
+private fun DeleteNoteDialog(note: Note, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.note_delete_title)) },
+        text = { Text(stringResource(R.string.note_delete_text, note.path)) },
+        confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.delete), color = CccColors.Error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * One note: opened, it shows the rendered preview (a new one opens for writing); edit, save, rename, archive, delete.
+ * An archived note is only read: restore or delete it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoteEditor(note: Note, archived: Boolean, snackbar: SnackbarHostState, actions: NotesActions) {
     var text by rememberSaveable(note.path, note.version) { mutableStateOf(note.content) }
-    var preview by rememberSaveable { mutableStateOf(false) }
+    var preview by rememberSaveable(note.path) { mutableStateOf(!note.isNew || archived) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val dirty = text != note.content
+    val canSave = dirty && !saving && (text.isNotBlank() || !note.isNew)
+    val save: (then: () -> Unit) -> Unit = { then ->
+        saving = true
+        actions.save(note, text) { ok -> saving = false; if (ok) then() }
+    }
     val leave = { if (dirty) discarding = true else actions.close() }
     BackHandler(onBack = leave)
     Scaffold(
-        topBar = { Bar(note.title.ifEmpty { note.path }, note.path, leave) },
+        topBar = { Bar(noteName(note), null, leave) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { preview = !preview }) { Text(stringResource(if (preview) R.string.note_write else R.string.note_preview)) }
-                TextButton(
-                    onClick = { saving = true; actions.save(note, text) { saving = false } },
-                    enabled = dirty && !saving && (text.isNotBlank() || !note.isNew),
-                ) { Text(stringResource(R.string.save)) }
-                TextButton(onClick = { renaming = true }, enabled = !dirty && !note.isNew) { Text(stringResource(R.string.note_rename)) }
+        // imePadding: the text being written stays above the keyboard; the field or the preview scrolls inside.
+        Column(Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (archived) {
+                    TextButton(onClick = { actions.archive(note, false) }) { Text(stringResource(R.string.note_restore)) }
+                } else {
+                    TextButton(onClick = { preview = !preview }) {
+                        Text(stringResource(if (preview) R.string.note_edit else R.string.note_preview))
+                    }
+                    TextButton(onClick = { save {} }, enabled = canSave) { Text(stringResource(R.string.save)) }
+                    // Also with unsaved text: it is saved first, then renamed (a new note is only named again).
+                    TextButton(onClick = { renaming = true }, enabled = !saving) { Text(stringResource(R.string.note_rename)) }
+                    TextButton(onClick = { actions.archive(note, true) }, enabled = !note.isNew && !dirty) {
+                        Text(stringResource(R.string.note_archive))
+                    }
+                }
                 TextButton(onClick = { deleting = true }, enabled = !note.isNew) { Text(stringResource(R.string.delete), color = CccColors.Error) }
             }
             if (preview) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { MarkdownText(text) }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    MarkdownText(text, document = true)
+                    Spacer(Modifier.height(24.dp))
+                }
             } else {
                 OutlinedTextField(text, { text = it }, Modifier.weight(1f).fillMaxWidth(), keyboardOptions = SentenceKeyboard,
                     label = { Text(stringResource(R.string.note_text)) })
@@ -182,27 +259,31 @@ private fun NoteEditor(note: Note, snackbar: SnackbarHostState, actions: NotesAc
         }
     }
     if (renaming) {
-        NoteNameDialog(stringResource(R.string.note_rename), note.path.removeSuffix(".md"), { renaming = false }) {
+        NoteNameDialog(stringResource(R.string.note_rename), noteName(note), { renaming = false }) { name ->
             renaming = false
-            actions.rename(note, it)
+            if (dirty && !note.isNew) save { actions.rename(note, name) } else actions.rename(note, name)
         }
     }
     if (deleting) {
-        AlertDialog(
-            onDismissRequest = { deleting = false },
-            title = { Text(stringResource(R.string.note_delete_title)) },
-            text = { Text(stringResource(R.string.note_delete_text, note.path)) },
-            confirmButton = { TextButton(onClick = { deleting = false; actions.delete(note) }) { Text(stringResource(R.string.delete), color = CccColors.Error) } },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
-        )
+        DeleteNoteDialog(note, onDismiss = { deleting = false }) { deleting = false; actions.delete(note) }
     }
     if (discarding) {
+        // Leaving with unsaved text: save it, leave without it, or stay.
         AlertDialog(
             onDismissRequest = { discarding = false },
             title = { Text(stringResource(R.string.note_discard_title)) },
             text = { Text(stringResource(R.string.note_discard_text)) },
-            confirmButton = { TextButton(onClick = { discarding = false; actions.close() }) { Text(stringResource(R.string.note_discard), color = CccColors.Error) } },
-            dismissButton = { TextButton(onClick = { discarding = false }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                TextButton(onClick = { discarding = false; save { actions.close() } }, enabled = canSave) {
+                    Text(stringResource(R.string.note_save_and_leave))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { discarding = false; actions.close() }) { Text(stringResource(R.string.note_discard), color = CccColors.Error) }
+                    TextButton(onClick = { discarding = false }) { Text(stringResource(R.string.cancel)) }
+                }
+            },
         )
     }
 }

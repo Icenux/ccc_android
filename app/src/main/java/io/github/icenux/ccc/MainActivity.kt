@@ -398,7 +398,7 @@ private fun App(model: AppViewModel) {
                 prompt = model.more::subagentPrompt,
             ),
         )
-        Screen.Notes -> NotesScreen(
+        Screen.Notes, Screen.NotesArchive -> NotesScreen(
             state = notes,
             snackbar = snackbar,
             actions = NotesActions(
@@ -410,6 +410,7 @@ private fun App(model: AppViewModel) {
                 save = { note, content, then -> model.more.saveNote(note, content, { name -> context.getString(R.string.note_conflict_saved, name) }, then) },
                 rename = model.more::renameNote,
                 delete = model.more::deleteNote,
+                archive = model.more::archiveNote,
             ),
         )
         Screen.Analytics -> AnalyticsScreen(

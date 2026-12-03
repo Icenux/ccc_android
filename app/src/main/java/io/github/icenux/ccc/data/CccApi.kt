@@ -245,10 +245,18 @@ class CccApi(
     // --- ccc's own notes (Markdown files on the computer, ccc #223) -------------------------------------
 
     /** The notes, the newest first, without text; [query] keeps those with it in the path or the text. */
-    suspend fun notes(query: String = ""): List<Note> = get("notes", if (query.isBlank()) emptyMap() else mapOf("q" to query))
+    suspend fun notes(query: String = "", archived: Boolean = false): List<Note> =
+        get("notes", (if (query.isBlank()) emptyMap() else mapOf("q" to query)) + archivedQuery(archived))
+
+    /** [archived]: the notes' archive (ccc's archived-notes/) instead of the list. */
+    private fun archivedQuery(archived: Boolean) = if (archived) mapOf("archived" to "1") else emptyMap()
 
     /** One note with its text and the `version` a change has to send back. */
-    suspend fun note(path: String): Note = get("notes/item", mapOf("path" to path))
+    suspend fun note(path: String, archived: Boolean = false): Note = get("notes/item", mapOf("path" to path) + archivedQuery(archived))
+
+    /** Into the notes' archive (out of the list, kept on the computer), or [archived] false back. */
+    suspend fun archiveNote(path: String, archived: Boolean): Note =
+        post("notes/archive", body("path" to JsonPrimitive(path), "archived" to JsonPrimitive(archived)))
 
     /** A new note; 409 when the path is taken (an existing note is never overwritten). */
     suspend fun createNote(path: String, content: String): Note =
@@ -263,8 +271,8 @@ class CccApi(
         post("notes/rename", body("path" to JsonPrimitive(path), "to" to JsonPrimitive(to)))
 
     /** Remove a note (the file moves to ccc's own folder on the computer, it is not erased). */
-    suspend fun deleteNote(path: String) {
-        call<Unit>(request("notes/item", mapOf("path" to path)).delete().build())
+    suspend fun deleteNote(path: String, archived: Boolean = false) {
+        call<Unit>(request("notes/item", mapOf("path" to path) + archivedQuery(archived)).delete().build())
     }
 
     // --- Claude Code subagents (the files in .claude/agents) ---------------------------------------

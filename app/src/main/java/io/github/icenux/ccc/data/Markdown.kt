@@ -32,6 +32,7 @@ object Markdown {
     private val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$")
     private val RULE = Regex("^\\s{0,3}([-*_])(\\s*\\1){2,}\\s*$")
     private val ITEM = Regex("^(\\s*)([-*+]|\\d{1,9}[.)])\\s+(.*)$")
+    private val TASK = Regex("^\\[([ xX])]\\s+(.*)$")
     private val FENCE = Regex("^\\s*(```+|~~~+)\\s*([\\w+#.-]*).*$")
     private const val ESCAPABLE = "\\`*_{}[]()#+-.!|~>"
 
@@ -82,8 +83,14 @@ object Markdown {
                 ITEM.matches(line) -> {
                     flush()
                     val (indent, marker, body) = ITEM.matchEntire(line)!!.destructured
-                    val shown = if (marker[0].isDigit()) marker else "•"
-                    item = Triple(indent.length / 2, shown, mutableListOf(body))
+                    // A task list item (GitHub Markdown "- [ ]" / "- [x]"): a box instead of the bullet.
+                    val task = TASK.matchEntire(body)
+                    val shown = when {
+                        task != null -> if (task.groupValues[1].isBlank()) "☐" else "☑"
+                        marker[0].isDigit() -> marker
+                        else -> "•"
+                    }
+                    item = Triple(indent.length / 2, shown, mutableListOf(task?.groupValues?.get(2) ?: body))
                 }
                 item != null && line.startsWith(" ") -> item!!.third += trimmed
                 else -> { if (item != null || quote.isNotEmpty() || table.isNotEmpty()) flush(); paragraph += line }
