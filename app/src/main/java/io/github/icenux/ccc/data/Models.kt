@@ -253,6 +253,10 @@ data class Usage(
 @Serializable
 data class LaunchOption(val key: String, val label: String)
 
+/** POST /conversations/{id}/retry. */
+@Serializable
+data class Retried(val retried: Boolean = true)
+
 @Serializable
 data class LaunchGroup(
     val key: String,

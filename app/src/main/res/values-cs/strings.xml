@@ -97,6 +97,7 @@
     <string name="send_immediately">Odeslat ihned (mimo frontu)</string>
     <string name="queued">ve frontě</string>
     <string name="sending">odesílá se</string>
+    <string name="nothing_to_retry">Není co opakovat: konverzace nestojí ani nečeká. (Starší ccc čekání na obnovení limitu předčasně ukončit neumí.)</string>
     <string name="retry">Zopakovat / pokračovat</string>
     <string name="rename">Přejmenovat konverzaci</string>
     <string name="load_older">Starší zprávy</string>
