@@ -99,6 +99,7 @@
     <string name="send_immediately">Send immediately (skip the queue)</string>
     <string name="queued">queued</string>
     <string name="sending">sending</string>
+    <string name="nothing_to_retry">Nothing to retry: the conversation is neither stopped nor waiting. (An older ccc can\'t end a wait for a usage reset early.)</string>
     <string name="retry">Retry / resume</string>
     <string name="rename">Rename conversation</string>
     <string name="load_older">Older messages</string>

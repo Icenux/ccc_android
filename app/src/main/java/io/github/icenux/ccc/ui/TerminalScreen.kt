@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -121,8 +120,10 @@ fun TerminalScreen(state: TerminalState, name: String, snackbar: SnackbarHostSta
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(draft, { drafts[state.id] = TextFieldValue(it, TextRange(it.length)) }, Modifier.weight(1f),
                         placeholder = { Text(stringResource(R.string.terminal_hint)) }, maxLines = 4)
+                    // Straight into Claude Code, never through ccc's queue: the bolt, as "send immediately" in the chat.
                     IconButton(onClick = { actions.paste(draft, true); drafts[state.id] = TextFieldValue("") }, enabled = draft.isNotBlank()) {
-                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = CccColors.Title)
+                        Icon(HudIcons.Bolt, stringResource(R.string.send_immediately),
+                            tint = if (draft.isNotBlank()) CccColors.Amber else CccColors.Faint)
                     }
                 }
             }

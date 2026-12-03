@@ -369,7 +369,8 @@ class MoreModel(
         }
     }
 
-    fun terminalPaste(text: String, submit: Boolean) = terminalInput { api, id -> api.terminalPaste(id, text, submit) }
+    /** Sent from the terminal: at once (Claude Code's "send now"), never waiting for the turn — the bolt. */
+    fun terminalPaste(text: String, submit: Boolean) = terminalInput { api, id -> api.terminalPaste(id, text, submit, now = submit) }
 
     fun terminalKeys(keys: List<String>) = terminalInput { api, id -> api.terminalKeys(id, keys) }
 

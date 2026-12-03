@@ -979,7 +979,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Not into the queue but straight into the running session's terminal (like typing it in the TUI). */
+    /** Not into the queue but straight into the session, with Claude Code's "send now": Claude looks at it at once (it interrupts or backgrounds its work). */
     fun sendNow(text: String, onSent: () -> Unit) {
         val state = _conversation.value ?: return
         val client = api ?: return
@@ -987,7 +987,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _conversation.update { it?.copy(sending = true) }
         viewModelScope.launch {
             val sent = guard {
-                client.terminalPaste(state.id, text, true)
+                client.terminalPaste(state.id, text, true, now = true)
                 reloadConversation(state.id)
             }
             _conversation.update { it?.copy(sending = false) }
@@ -995,12 +995,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun retry() {
+    /** [notRetried]: what to say when ccc had nothing to retry (an older ccc doesn't end a wait for a reset). */
+    fun retry(notRetried: String) {
         val state = _conversation.value ?: return
         val client = api ?: return
         viewModelScope.launch {
             guard {
-                client.retry(state.id)
+                if (!client.retry(state.id)) _message.value = notRetried
                 reloadConversation(state.id)
             }
         }
