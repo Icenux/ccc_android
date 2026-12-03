@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -32,14 +33,14 @@ class ShellTest {
     fun `a swipe left goes to the next place, right to the previous one`() {
         assertEquals(Dest.CHATS, swipeTarget(Dest.DASHBOARD, -100f, 64f))
         assertEquals(Dest.ANALYTICS, swipeTarget(Dest.CHATS, -100f, 64f))
-        assertEquals(Dest.MORE, swipeTarget(Dest.ANALYTICS, -100f, 64f))
+        assertNull(swipeTarget(Dest.ANALYTICS, -100f, 64f))  // the menu opens by "More" only (#82)
         assertEquals(Dest.CHATS, swipeTarget(Dest.ANALYTICS, 100f, 64f))
         assertEquals(Dest.DASHBOARD, swipeTarget(Dest.CHATS, 100f, 64f))
     }
 
     @Test
-    fun `a swipe right on the first place opens the menu, a short one does nothing`() {
-        assertEquals(Dest.MORE, swipeTarget(Dest.DASHBOARD, 100f, 64f))
+    fun `no swipe pulls the menu out (#82), a short one does nothing`() {
+        assertNull(swipeTarget(Dest.DASHBOARD, 100f, 64f))
         assertNull(swipeTarget(Dest.CHATS, 30f, 64f))
         assertNull(swipeTarget(Dest.CHATS, -30f, 64f))
     }
@@ -110,5 +111,27 @@ class ShellTest {
         compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.server_add)).performClick()
         compose.waitForIdle()
         assertEquals(1, added)
+    }
+
+    @Test
+    fun `the menu opens by More as a window and closes after a choice (#82)`() {
+        val screens = mutableListOf<Screen>()
+        compose.setContent {
+            AppShell(
+                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD), "computer", null, notifications = false, effects = false),
+                ShellActions(tab = {}, screen = { screens += it }, notifications = {}, effects = {}),
+            ) { Box(Modifier.fillMaxSize().testTag("content")) }
+        }
+        val app = compose.activity
+        // A swipe from the edge pulls nothing out.
+        compose.onNodeWithTag("content").performTouchInput { swipeRight(startX = left, endX = right) }
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.notes)).assertDoesNotExist()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.more)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.notes)).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<Screen>(Screen.Notes), screens)
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.archive_notes)).assertDoesNotExist()
     }
 }

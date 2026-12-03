@@ -347,6 +347,8 @@ private fun App(model: AppViewModel) {
                     agents = { model.open(Screen.Agents(screen.id)) },
                     terminal = { model.open(Screen.Terminal(screen.id)) },
                     answerPrompt = model::answerPrompt,
+                    peekUsage = model::peekUsage,
+                    connectStatusline = model::connectStatusline,
                 ),
             )
         }
@@ -547,7 +549,6 @@ private fun App(model: AppViewModel) {
             screen = { model.goTo(it) },
             notifications = model::setNotifications,
             effects = model::setEffects,
-            restart = model::restartCcc,
             switchServer = model::switchServer,
             addServer = model::addServer,
         ),

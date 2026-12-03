@@ -15,6 +15,7 @@ import androidx.core.view.drawToBitmap
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
@@ -141,6 +142,32 @@ open class ScreenshotsTest {
     @Test
     fun conversation() = shot("conversation", "Rate limiting added") {
         ConversationScreen(conversation, home.promptPresets, home.ownGroups, false, SnackbarHostState(), conversationActions)
+    }
+
+    /** The usage window over a conversation: its account's limits and its context (#82). */
+    @Test
+    fun usagePeek() {
+        val peek = UsagePeek(loading = false, usage = Usage(UsageWindow(64.0), UsageWindow(38.0), account = "work", plan = "max"), statusline = true)
+        val detail = conversation.detail!!.copy(account = "work", accountColor = "#5fd75f", tokensToday = 1_240_000)
+        shot("usage_peek", "Rate limiting added", act = {
+            compose.onNodeWithContentDescription(compose.activity.getString(io.github.icenux.ccc.R.string.usage_peek)).performClick()
+        }) {
+            ConversationScreen(conversation.copy(detail = detail, peek = peek), home.promptPresets, home.ownGroups, false,
+                SnackbarHostState(), conversationActions)
+        }
+    }
+
+    /** No context reported: the window offers to connect ccc's status line for the account. */
+    @Test
+    fun usagePeekNoContext() {
+        val peek = UsagePeek(loading = false, usage = Usage(UsageWindow(64.0), UsageWindow(38.0), account = "work", plan = "max"), statusline = false)
+        val detail = conversation.detail!!.copy(account = "work", accountColor = "#5fd75f", context = null)
+        shot("usage_peek_no_context", "Rate limiting added", act = {
+            compose.onNodeWithContentDescription(compose.activity.getString(io.github.icenux.ccc.R.string.usage_peek)).performClick()
+        }) {
+            ConversationScreen(conversation.copy(detail = detail, peek = peek), home.promptPresets, home.ownGroups, false,
+                SnackbarHostState(), conversationActions)
+        }
     }
 
     @Test
