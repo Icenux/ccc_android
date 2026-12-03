@@ -411,7 +411,6 @@
     <string name="menu_effects">Záře a animace</string>
     <string name="swipe_tabs">Přepínat karty přejetím doleva / doprava</string>
     <string name="enter_sends">Enter odesílá zprávu v chatu</string>
-    <string name="menu_swipe_close">Zavřeš tažením doleva</string>
     <string name="conversations_count">konverzací: %1$d</string>
     <string name="sessions_count">relací: %1$d</string>
     <string name="stat_chats">chaty</string>
@@ -575,4 +574,14 @@
     <string name="server_forget">Zapomenout</string>
     <string name="server_forget_title">Zapomenout server?</string>
     <string name="server_forget_text">%1$s se z telefonu odebere a telefon se na něm odhlásí.</string>
+    <string name="usage_peek">Spotřeba tokenů</string>
+    <string name="usage_peek_title">Spotřeba tokenů</string>
+    <string name="usage_context">kontext</string>
+    <string name="usage_context_unknown">Kontext: zatím nenahlášen</string>
+    <string name="usage_statusline_hint">Claude Code tohoto účtu ccc kontext nehlásí. Dělá to stavový řádek ccc (tvůj vlastní stavový řádek zůstane).</string>
+    <string name="usage_statusline_connect">Připojit stavový řádek</string>
+    <string name="usage_statusline_connected">Stavový řádek připojen – kontext se ukáže po další odpovědi</string>
+    <string name="usage_today">Tokeny dnes</string>
+    <string name="usage_unknown">Anthropic limity tohoto účtu nenahlásil.</string>
+    <string name="context_unknown">kontext –</string>
 </resources>

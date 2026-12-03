@@ -259,7 +259,7 @@ private fun OfflineBanner(state: HomeState) {
     }
 }
 
-/** The Dashboard's top: its title, the search and the bell with the approvals. (The daemon's state is in the side menu.) */
+/** The Dashboard's top: its title, the search and the bell with the approvals. (The daemon's state is in the overview under it.) */
 @Composable
 private fun DashboardHeader(state: HomeState, onSearch: () -> Unit, onBell: () -> Unit) {
     HudHeader(stringResource(R.string.dashboard)) {
@@ -362,6 +362,8 @@ private fun Dashboard(
         }
         item(key = "overview") {
             HudPanel(brackets = false, accent = CccColors.Line, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
+                // The daemon's state (and a restart it needs) heads the overview, not the menu.
+                Column(Modifier.padding(bottom = 12.dp)) { DaemonLine(state, actions.restartCcc) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     StatCell(all.size, stringResource(R.string.stat_chats), CccColors.Text)
                     StatCell(running, stringResource(R.string.stat_running), if (running > 0) CccColors.Cyan else CccColors.Faint)

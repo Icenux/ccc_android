@@ -135,6 +135,10 @@ class ConversationActions(
     val answerPrompt: (io.github.icenux.ccc.data.TerminalPrompt, Int?) -> Unit = { _, _ -> },
     /** While Claude works: into the terminal at once instead of the queue (interactive conversations). */
     val sendNow: (String, () -> Unit) -> Unit = { _, _ -> },
+    /** Load the usage window: the limits of the conversation's account. */
+    val peekUsage: () -> Unit = {},
+    /** Connect ccc's status line for the conversation's account; the text says it's done. */
+    val connectStatusline: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -173,6 +177,10 @@ fun ConversationScreen(
     LaunchedEffect(newest, queuedCount, working) {
         if (atBottom) list.animateScrollToItem(0)
     }
+    // The quick look at the tokens (#82 follow-up): a window floating under the top bar.
+    var peekOpen by remember { mutableStateOf(false) }
+    val openPeek = { actions.peekUsage(); peekOpen = true }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
           Column {
@@ -195,10 +203,15 @@ fun ConversationScreen(
                                 Text(" · $model", style = MaterialTheme.typography.labelMedium, color = CccColors.Dim, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             }
-                            it.context?.let { context ->
-                                Text(" · " + stringResource(R.string.context_short, context.text), style = MaterialTheme.typography.labelMedium,
-                                    color = contextColor(context), maxLines = 1)
-                            }
+                            // The context always shows; "–" until Claude Code's status line reports it. A tap opens the usage window.
+                            val context = it.context
+                            Text(
+                                " · " + (context?.let { c -> stringResource(R.string.context_short, c.text) } ?: stringResource(R.string.context_unknown)),
+                                Modifier.clickable(onClick = openPeek),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = context?.let { c -> contextColor(c) } ?: CccColors.Faint,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -207,6 +220,7 @@ fun ConversationScreen(
                     FrameIconButton({ actions.retry(notRetried) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.retry), tint = CccColors.Cyan) }
                 }
                 if (detail != null) {
+                    FrameIconButton(openPeek) { Icon(HudIcons.Analytics, stringResource(R.string.usage_peek), tint = CccColors.Cyan) }
                     Box {
                         FrameIconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more), tint = CccColors.Dim) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -397,6 +411,13 @@ fun ConversationScreen(
             }
         }
         }
+    }
+    if (peekOpen && detail != null) {
+        state.peek?.let { peek ->
+            val connected = stringResource(R.string.usage_statusline_connected)
+            UsagePeekWindow(detail, peek, onConnect = { actions.connectStatusline(connected) }, onClose = { peekOpen = false })
+        }
+    }
     }
     confirmPreset?.let { preset ->
         AlertDialog(
