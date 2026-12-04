@@ -4,6 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 
 /** A conversation at a glance (GET /conversations/{id}/overview, src/ccc/overview.py): now, changes, usage, errors. */
 @Serializable
@@ -80,9 +82,13 @@ data class OverviewErrors(
     val recent: List<OverviewFailure> = emptyList(),
 )
 
-/** "10:30" for a time today, else "09.11. 10:30"; the server sends local time without a zone. */
-fun overviewTime(iso: String?, today: LocalDate = LocalDate.now()): String {
-    val moment = runCatching { LocalDateTime.parse(iso) }.getOrNull() ?: return "–"
+/**
+ * "10:30" for a time today, else "09.11. 10:30", in the phone's time [zone]: ccc sends the time with its offset
+ * ("+00:00"); one without an offset (an older ccc) is taken as it reads.
+ */
+fun overviewTime(iso: String?, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val moment = runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(zone).toLocalDateTime() }
+        .recoverCatching { LocalDateTime.parse(iso) }.getOrNull() ?: return "–"
     val clock = "%02d:%02d".format(moment.hour, moment.minute)
     return if (moment.toLocalDate() == today) clock else "%02d.%02d. %s".format(moment.dayOfMonth, moment.monthValue, clock)
 }
