@@ -870,12 +870,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: IOException) {
-                    if (e is ApiException && e.code == 401) {
+                    // Only ccc's own refusal ends the stream for good; a 401 of a proxy or a captive portal
+                    // standing in its place (#37) is a ccc that can't be reached now.
+                    if (e is ApiException && e.code == 401 && e.fromCcc) {
                         _home.update { it.copy(live = false) }
                         _message.value = describe(e)
                         return@launch
                     }
-                    if (e !is ApiException) serverFailed()  // an answer, even an error, means ccc is there
+                    if (e !is ApiException || !e.fromCcc) serverFailed()  // ccc's own answer, even an error, means it is there
                 } catch (e: SerializationException) {
                     // An unreadable event must not end the stream for good: connect again and reload.
                 }
