@@ -109,7 +109,6 @@ class ConversationsActions(
     val open: (Int) -> Unit,
     /** An approval decided in the bell's window (permission, "allow" / "always" / "deny"); the callback says whether ccc took it. */
     val decide: (Permission, String, (Boolean) -> Unit) -> Unit,
-    val settings: () -> Unit,
     val new: () -> Unit,
     val refresh: () -> Unit,
     /** The text of the search window, as typed. */
@@ -121,7 +120,6 @@ class ConversationsActions(
     val renameGroup: (String, String) -> Unit,
     val deleteGroup: (String) -> Unit,
     val routines: () -> Unit,
-    val analytics: () -> Unit,
     /** A prompt for the live session (id, text); the callback says whether ccc took it. */
     val promptSession: (String, String, (Boolean) -> Unit) -> Unit = { _, _, _ -> },
     val applyUpdate: () -> Unit = {},

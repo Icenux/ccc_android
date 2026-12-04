@@ -47,9 +47,8 @@ class ShellTest {
 
     private fun shell(swipe: Boolean, tabs: MutableList<HomeTab>, screens: MutableList<Screen>) = compose.setContent {
         AppShell(
-            ShellState(Screen.Conversations, HomeState(tab = HomeTab.CONVERSATIONS), "computer", null, notifications = false,
-                effects = false, swipeTabs = swipe),
-            ShellActions(tab = { tabs += it }, screen = { screens += it }, notifications = {}, effects = {}),
+            ShellState(Screen.Conversations, HomeState(tab = HomeTab.CONVERSATIONS), "computer", null, swipeTabs = swipe),
+            ShellActions(tab = { tabs += it }, screen = { screens += it }),
         ) {
             LazyColumn(Modifier.fillMaxSize().testTag("content")) { items(30) { Text("row $it") } }
         }
@@ -89,9 +88,8 @@ class ShellTest {
         var added = 0
         compose.setContent {
             AppShell(
-                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD), "computer.tailnet.ts.net", null,
-                    notifications = false, effects = false, servers = servers),
-                ShellActions(tab = {}, screen = {}, notifications = {}, effects = {},
+                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD), "computer.tailnet.ts.net", null, servers = servers),
+                ShellActions(tab = {}, screen = {},
                     switchServer = { switched += it }, addServer = { added++ }),
             ) { Box(Modifier.fillMaxSize()) }
         }
@@ -118,8 +116,8 @@ class ShellTest {
         // The bar went elsewhere at once, past the editor's "save or discard?": the editor has the whole screen.
         compose.setContent {
             AppShell(
-                ShellState(Screen.Notes, HomeState(), "computer", null, notifications = false, effects = false, writing = true),
-                ShellActions(tab = {}, screen = {}, notifications = {}, effects = {}),
+                ShellState(Screen.Notes, HomeState(), "computer", null, writing = true),
+                ShellActions(tab = {}, screen = {}),
             ) { Box(Modifier.fillMaxSize()) }
         }
         compose.onNodeWithText(compose.activity.getString(io.github.icenux.ccc.R.string.more)).assertDoesNotExist()
@@ -129,8 +127,8 @@ class ShellTest {
     fun `the notes list keeps the bottom bar`() {
         compose.setContent {
             AppShell(
-                ShellState(Screen.Notes, HomeState(), "computer", null, notifications = false, effects = false),
-                ShellActions(tab = {}, screen = {}, notifications = {}, effects = {}),
+                ShellState(Screen.Notes, HomeState(), "computer", null),
+                ShellActions(tab = {}, screen = {}),
             ) { Box(Modifier.fillMaxSize()) }
         }
         compose.onNodeWithText(compose.activity.getString(io.github.icenux.ccc.R.string.more)).assertExists()
@@ -141,8 +139,8 @@ class ShellTest {
         val screens = mutableListOf<Screen>()
         compose.setContent {
             AppShell(
-                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD), "computer", null, notifications = false, effects = false),
-                ShellActions(tab = {}, screen = { screens += it }, notifications = {}, effects = {}),
+                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD), "computer", null),
+                ShellActions(tab = {}, screen = { screens += it }),
             ) { Box(Modifier.fillMaxSize().testTag("content")) }
         }
         val app = compose.activity

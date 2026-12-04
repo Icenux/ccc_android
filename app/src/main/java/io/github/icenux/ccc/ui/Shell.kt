@@ -110,8 +110,6 @@ class ShellState(
     val home: HomeState,
     val server: String,
     val liveSessions: Int?,
-    val notifications: Boolean,
-    val effects: Boolean,
     /** A swipe goes between the places of the bottom bar (#81). */
     val swipeTabs: Boolean = false,
     /** Every ccc this phone is signed in to (#80): the menu's top switches between them. */
@@ -127,8 +125,6 @@ class ShellState(
 class ShellActions(
     val tab: (HomeTab) -> Unit,
     val screen: (Screen) -> Unit,
-    val notifications: (Boolean) -> Unit,
-    val effects: (Boolean) -> Unit,
     val switchServer: (SavedServer) -> Unit = {},
     val addServer: () -> Unit = {},
 )
@@ -319,8 +315,6 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
     val system = listOf(
         MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) },
     )
-    // The entries jump in one after another (30 ms apart) each time the menu opens.
-    val opening = true
     androidx.activity.compose.BackHandler(onBack = onClose)
     run {
         val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
@@ -358,11 +352,11 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
                         MenuHeader(state, actions, onClose)
                         var index = 0
                         Caption(stringResource(R.string.menu_section_ccc), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
-                        places.forEach { entry -> MenuRow(entry, index++, opening, big = true) { onGo(entry.go) } }
+                        places.forEach { entry -> MenuRow(entry, index++, big = true) { onGo(entry.go) } }
                         Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
-                        system.forEach { entry -> MenuRow(entry, index++, opening, big = false) { onGo(entry.go) } }
+                        system.forEach { entry -> MenuRow(entry, index++, big = false) { onGo(entry.go) } }
                         Spacer(Modifier.height(8.dp))
-                        MenuFooter(state, actions)
+                        MenuFooter(state)
                     }
                 }
             }
@@ -408,13 +402,12 @@ private fun MenuHeader(state: ShellState, actions: ShellActions, onClose: () -> 
 }
 
 @Composable
-private fun MenuRow(entry: MenuEntry, index: Int, opening: Boolean, big: Boolean, onClick: () -> Unit) {
+private fun MenuRow(entry: MenuEntry, index: Int, big: Boolean, onClick: () -> Unit) {
+    // The entries jump in one after another (30 ms apart) each time the menu opens.
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(opening) {
-        if (opening) {
-            delay(index * 30L)
-            shown.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
-        } else shown.snapTo(0f)
+    LaunchedEffect(Unit) {
+        delay(index * 30L)
+        shown.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
     }
     val shape = RoundedCornerShape(6.dp)
     Row(
@@ -460,7 +453,7 @@ private fun MenuRow(entry: MenuEntry, index: Int, opening: Boolean, big: Boolean
 }
 
 @Composable
-private fun MenuFooter(state: ShellState, actions: ShellActions) {
+private fun MenuFooter(state: ShellState) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.home.usage?.let { usage ->
             HudPanel(brackets = false, glow = true, contentPadding = PaddingValues(14.dp)) {

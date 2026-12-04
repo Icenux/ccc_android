@@ -511,8 +511,8 @@ open class ScreenshotsTest {
     @Composable
     private fun shell(tab: HomeTab, screen: Screen = Screen.Conversations, content: @Composable () -> Unit) {
         AppShell(
-            ShellState(screen, home.copy(tab = tab), "computer.tailnet.ts.net", 1, notifications = false, effects = true),
-            ShellActions({}, {}, {}, {}),
+            ShellState(screen, home.copy(tab = tab), "computer.tailnet.ts.net", 1),
+            ShellActions({}, {}),
             content,
         )
     }
@@ -537,7 +537,7 @@ open class ScreenshotsTest {
     }
 
     private companion object {
-        val listActions = ConversationsActions({}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+        val listActions = ConversationsActions({}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
         val conversationActions = ConversationActions(
             {}, { _, _ -> }, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
         )
@@ -735,7 +735,6 @@ open class ScreenshotsTest {
 
         val conversation = ConversationState(
             id = 1,
-            total = 5,
             detail = ConversationDetail(
                 1, "shop-api", "/home/you/projects/shop-api", "running", "interactive", pending = 1,
                 flags = "bypass permissions · Opus · effort max", model = "Opus 4.7",

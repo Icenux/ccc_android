@@ -355,19 +355,18 @@ fun ConversationScreen(
                             focusedContainerColor = CccColors.Surface,
                         ),
                     )
-                    val canSend = draft.text.isNotBlank() && !state.sending
                     val sendShape = RoundedCornerShape(6.dp)
                     Box(
                         Modifier
                             .size(56.dp)
-                            .then(if (canSend) Modifier.glowRect(CccColors.Cyan, corner = 6.dp, spread = 8.dp, alpha = 0.4f) else Modifier)
+                            .then(if (sendable) Modifier.glowRect(CccColors.Cyan, corner = 6.dp, spread = 8.dp, alpha = 0.4f) else Modifier)
                             .clip(sendShape)
-                            .background(if (canSend) CccColors.Cyan else CccColors.SurfaceHigh, sendShape)
-                            .clickable(enabled = canSend) { send(false) },
+                            .background(if (sendable) CccColors.Cyan else CccColors.SurfaceHigh, sendShape)
+                            .clickable(enabled = sendable) { send(false) },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (state.sending) CircularProgressIndicator(Modifier.size(22.dp), color = CccColors.Cyan, strokeWidth = 2.dp)
-                        else Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = if (canSend) CccColors.Background else CccColors.Faint)
+                        else Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = if (sendable) CccColors.Background else CccColors.Faint)
                     }
                 }
             }

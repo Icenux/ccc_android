@@ -143,7 +143,6 @@ data class ConversationState(
     val detail: ConversationDetail? = null,
     /** Oldest first. */
     val messages: List<Message> = emptyList(),
-    val total: Int = 0,
     val loadingOlder: Boolean = false,
     val sending: Boolean = false,
     /** Files for the @-mention being typed. */
@@ -201,11 +200,10 @@ data class NewConversationState(
 /** The task queue of conversation [id]. */
 data class TasksState(val id: Int, val tasks: io.github.icenux.ccc.data.Tasks? = null)
 
-/** The overview of conversation [id] (null until loaded; [failed] when this ccc does not know it). */
+/** The overview of conversation [id] (null until loaded, or when this ccc does not know it). */
 data class OverviewState(
     val id: Int,
     val overview: io.github.icenux.ccc.data.Overview? = null,
-    val failed: Boolean = false,
     /** The subagent runs for the detail's section (null: none yet, or an older ccc). */
     val subagents: io.github.icenux.ccc.data.SubagentRuns? = null,
 )
@@ -304,6 +302,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** The server this phone is signed in to now (empty when none): a QR code for another one is flagged. */
     val server: String get() = settings.server
 
     /** The app's own language ("" = the phone's): a change takes effect when the screen is recreated. */
@@ -656,7 +655,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val _servers = MutableStateFlow(settings.servers)
-    /** Every ccc this phone is signed in to (#80); [currentServer] is the one in use. */
+    /** Every ccc this phone is signed in to (#80); [server] is the one in use. */
     val servers: StateFlow<List<SavedServer>> = _servers.asStateFlow()
 
     /** Go over to another ccc this phone is signed in to: its lists, its events, its notifications. */
@@ -728,9 +727,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _invite = MutableStateFlow<PairingInvite?>(null)
     /** A scanned ccc QR code waiting for a yes: its host is shown first, since anyone can print one. */
     val invite: StateFlow<PairingInvite?> = _invite.asStateFlow()
-
-    /** The server this phone is signed in to now (empty when none): a QR code for another one is flagged. */
-    val currentServer: String get() = settings.server
 
     fun scanned(text: String) {
         val invite = Pairing.parse(text)
@@ -1045,7 +1041,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _conversation.update { state ->
                     if (state == null || state.id != id) return@update state
                     val messages = (if (append) appendNewer(state.messages, fresh.messages) else null) ?: fresh.messages
-                    state.copy(detail = detail, messages = messages, total = fresh.total)
+                    state.copy(detail = detail, messages = messages)
                 }
             }
         }
@@ -1359,9 +1355,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // keeps what the list knows.
         optional { client.subagentRuns(id) }
             ?.let { runs -> _overview.update { if (it?.id == id) it.copy(subagents = runs) else it } }
-        val overview = optional { client.overview(id) }
-        if (overview != null) _overview.update { if (it?.id == id) it.copy(overview = overview, failed = false) else it }
-        else _overview.update { state -> if (state?.id == id && state.overview == null) state.copy(failed = true) else state }
+        optional { client.overview(id) }
+            ?.let { overview -> _overview.update { if (it?.id == id) it.copy(overview = overview) else it } }
     }
 
     // --- the subagents (ccc #286) ----------------------------------------------------------------------

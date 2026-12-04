@@ -78,11 +78,6 @@ fun statusLabel(status: ConversationStatus): String = stringResource(
     },
 )
 
-@Composable
-fun StatusDot(color: Color, modifier: Modifier = Modifier, pulse: Pulse = Pulse.NONE) {
-    GlowDot(color, modifier, size = 8.dp, pulse = pulse)
-}
-
 /** "14:05" today, else "21. 10. 14:05" — in the phone's time zone. */
 fun shortTime(iso: String?): String? {
     iso ?: return null
