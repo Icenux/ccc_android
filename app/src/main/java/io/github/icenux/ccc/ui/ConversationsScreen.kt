@@ -107,8 +107,8 @@ import io.github.icenux.ccc.ui.theme.CccColors
 /** What the list can do, besides showing [HomeState]. */
 class ConversationsActions(
     val open: (Int) -> Unit,
-    /** An approval decided in the bell's window (permission, "allow" / "always" / "deny"). */
-    val decide: (Permission, String) -> Unit,
+    /** An approval decided in the bell's window (permission, "allow" / "always" / "deny"); the callback says whether ccc took it. */
+    val decide: (Permission, String, (Boolean) -> Unit) -> Unit,
     val settings: () -> Unit,
     val new: () -> Unit,
     val refresh: () -> Unit,

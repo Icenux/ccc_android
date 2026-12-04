@@ -1132,14 +1132,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- approvals -------------------------------------------------------------------------
 
-    fun decide(permission: Permission, decision: String) {
-        val client = api ?: return
+    /** [then] hears whether ccc took the decision: the card goes away only then, and can be decided again otherwise. */
+    fun decide(permission: Permission, decision: String, then: (Boolean) -> Unit = {}) {
+        val client = api ?: return then(false)
         viewModelScope.launch {
-            guard {
-                client.decide(permission.id, decision)
-                refresh()
-                _conversation.value?.takeIf { it.id == permission.conversationId }?.let { reloadConversation(it.id) }
-            }
+            then(guard { client.decide(permission.id, decision) })
+            // Also after a refusal: an approval decided elsewhere meanwhile is gone from the list then.
+            refresh()
+            _conversation.value?.takeIf { it.id == permission.conversationId }?.let { reloadConversation(it.id) }
         }
     }
 
@@ -1241,6 +1241,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun archive(id: Int, archived: Boolean) = action {
         // Move it between the lists at once; the refresh below corrects it if the server disagrees.
+        val before = _home.value
         _home.update { home ->
             val moved = (home.conversations + home.archived).firstOrNull { c -> c.id == id }
             if (moved == null) home else home.copy(
@@ -1250,20 +1251,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     listOfNotNull(moved.copy(archived = archived).takeIf { archived }),
             )
         }
-        it.archive(id, archived)
+        orListsBack(before) { it.archive(id, archived) }
         refresh()
         if (_conversation.value?.id == id) reloadConversation(id)
     }
 
     fun delete(id: Int) = action {
+        val before = _home.value
         _home.update { home ->
             home.copy(conversations = home.conversations.filterNot { c -> c.id == id },
                 archived = home.archived.filterNot { c -> c.id == id })
         }
-        it.delete(id)
+        orListsBack(before) { it.delete(id) }
         _screens.update { stack -> stack.filterNot { s -> s is Screen.Conversation && s.id == id } }
         if (_conversation.value?.id == id) _conversation.value = null
         refresh()
+    }
+
+    /**
+     * [call], for which the lists were changed ahead of the answer: when it fails, nothing changed on the computer,
+     * so the lists go back to what they were [before] and are read again (the error itself goes on to the snackbar).
+     */
+    private suspend fun orListsBack(before: HomeState, call: suspend () -> Unit) {
+        try {
+            call()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _home.update { it.copy(conversations = before.conversations, archived = before.archived) }
+            viewModelScope.launch { refresh() }
+            throw e
+        }
     }
 
     fun rename(id: Int, name: String) = action {

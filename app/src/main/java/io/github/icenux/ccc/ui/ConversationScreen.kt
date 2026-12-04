@@ -120,7 +120,7 @@ class ConversationActions(
     /** The text to show when ccc had nothing to retry. */
     val retry: (String) -> Unit,
     val loadOlder: () -> Unit,
-    val decide: (Permission, String) -> Unit,
+    val decide: (Permission, String, (Boolean) -> Unit) -> Unit,
     val archive: (Boolean) -> Unit,
     val delete: () -> Unit,
     val setGroup: (String?) -> Unit,
@@ -263,7 +263,7 @@ fun ConversationScreen(
                     ApprovalCard(
                         permission,
                         detail.name,
-                        onDecide = { actions.decide(permission, it) },
+                        onDecide = { decision, done -> actions.decide(permission, decision, done) },
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }

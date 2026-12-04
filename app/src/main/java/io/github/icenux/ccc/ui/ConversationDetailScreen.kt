@@ -58,7 +58,7 @@ class DetailActions(
     val chat: () -> Unit,
     val goal: () -> Unit,
     val openRun: (io.github.icenux.ccc.data.SubagentRun) -> Unit,
-    val decide: (Permission, String) -> Unit,
+    val decide: (Permission, String, (Boolean) -> Unit) -> Unit,
     /** The queue page (#83). */
     val tasks: TasksActions,
     /** The page shown now: going back to the overview comes back to it. */
@@ -188,7 +188,7 @@ private fun OverviewPage(
         }
         permissions.forEach { permission ->
             item(key = "permission:${permission.id}") {
-                ApprovalCard(permission, conversation.name, onDecide = { actions.decide(permission, it) })
+                ApprovalCard(permission, conversation.name, onDecide = { decision, done -> actions.decide(permission, decision, done) })
             }
         }
         conversation.goal?.let { goal ->

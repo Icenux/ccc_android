@@ -347,7 +347,7 @@ open class ScreenshotsTest {
 
     @Test
     fun approvalsScreen() = shot("approvals_screen", "Bash") {
-        ApprovalsScreen(listOf(permission), SnackbarHostState(), {}, {}, { _, _ -> })
+        ApprovalsScreen(listOf(permission), SnackbarHostState(), {}, {}, { _, _, _ -> })
     }
 
     private fun tap(label: Int) {
@@ -537,9 +537,9 @@ open class ScreenshotsTest {
     }
 
     private companion object {
-        val listActions = ConversationsActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+        val listActions = ConversationsActions({}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
         val conversationActions = ConversationActions(
-            {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
+            {}, { _, _ -> }, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
         )
         val terminalState = TerminalState(
             5,
@@ -658,7 +658,7 @@ open class ScreenshotsTest {
             launchPresets = listOf("Quick fix", "Review"),
         )
         val tasksActions = TasksActions({ _, _ -> }, { _, _, _ -> }, {}, { _, _ -> }, {}, {})
-        val detailActions = DetailActions({}, {}, {}, {}, { _, _ -> }, tasksActions)
+        val detailActions = DetailActions({}, {}, {}, {}, { _, _, _ -> }, tasksActions)
 
         val tasksState = TasksState(1, Tasks(paused = false, autoContinue = true, tasks = listOf(
             Task(9, "Add rate limiting to the admin endpoints too"),
