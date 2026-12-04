@@ -237,6 +237,10 @@ internal fun prependOlder(shown: List<Message>, older: List<Message>): List<Mess
     return older.filter { it.index < first } + shown
 }
 
+/** The stack without the new-conversation sheet, wherever it is; the screen at the bottom always stays. */
+internal fun withoutNewConversation(stack: List<Screen>): List<Screen> =
+    stack.filterIndexed { i, screen -> i == 0 || screen != Screen.NewConversation }
+
 data class SearchState(val query: String = "", val hits: List<SearchHit> = emptyList(), val searching: Boolean = false)
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -577,6 +581,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (current is Screen.ConversationDetail) {
             if (_overview.value?.id != current.id || _tasks.value?.id != current.id) openDetail(current.id)
             else openSubagents(current.id, "")
+        }
+        // Back from a subagent's run on the run that started it: that one is the opened run again (the state still
+        // named the nested one, so its parent's screen waited for ever).
+        if (current is Screen.SubagentRunDetail) {
+            _subagents.value.let { if (it?.id != current.id || it.runId != current.agentId) openSubagents(current.id, current.agentId) }
         }
     }
 
@@ -1144,7 +1153,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val ok = guard {
                 val created = client.create(request)
                 refresh()
-                _screens.update { stack -> stack.dropLast(1) }
+                // The sheet may be gone by now (Back while it was starting): take away the sheet itself, not
+                // whatever is on top — that left the new conversation as the only screen, with no way out of it.
+                _screens.update { stack -> withoutNewConversation(stack) }
                 open(Screen.Conversation(created.id))
             }
             _newConversation.update { it.copy(creating = false, error = if (ok) "" else _message.value.orEmpty()) }
