@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 
 private const val TERMINAL_REFRESH_MS = 1_000L
@@ -368,6 +369,9 @@ class MoreModel(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IOException) {
+                        _terminal.update { if (it?.id == id) it.copy(error = e.message) else it }
+                    } catch (e: SerializationException) {
+                        // An answer the app cannot read: shown like any other failure, the watching goes on.
                         _terminal.update { if (it?.id == id) it.copy(error = e.message) else it }
                     }
                 }

@@ -380,6 +380,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: IOException) {
                 releaseChecked = 0
                 null
+            } catch (e: SerializationException) {
+                releaseChecked = 0
+                null
             }
             _newVersion.value = latest?.takeIf { Versions.isNewer(it.version, appVersion) }
         }
@@ -406,6 +409,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: IOException) {
                 _updateOutcome.value = UpdateOutcome(false, describe(e))
+            } catch (e: SerializationException) {
+                _updateOutcome.value = UpdateOutcome(false, text(R.string.error_unreadable))
             }
             delay(3_000)
             refresh()
@@ -423,6 +428,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: IOException) {
                 _updateOutcome.value = UpdateOutcome(false, describe(e), restart = true)
+            } catch (e: SerializationException) {
+                _updateOutcome.value = UpdateOutcome(false, text(R.string.error_unreadable), restart = true)
             }
             delay(3_000)
             refresh()
@@ -622,6 +629,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 // A typed token that ccc doesn't know is not "signed out on the computer".
                 _message.value = if (e is ApiException && e.code == 401) text(R.string.error_token_wrong) else describe(e)
                 onDone(false)
+            } catch (e: SerializationException) {
+                // Something answers there, but not a ccc this app can read: not signed in, and said so.
+                _message.value = text(R.string.error_unreadable)
+                onDone(false)
             }
         }
     }
@@ -681,6 +692,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             throw e
         } catch (e: IOException) {
             // The old token no longer works (or ccc is unreachable): nothing to sign out, or no way to.
+        } catch (e: SerializationException) {
+            // An answer this app cannot read: the same, nothing to do about it here.
         }
     }
 
@@ -717,6 +730,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: IOException) {
                 _message.value = if (e is ApiException && e.code == 401) text(R.string.error_pairing) else describe(e)
+                onDone(false)
+            } catch (e: SerializationException) {
+                _message.value = text(R.string.error_unreadable)
                 onDone(false)
             }
         }
@@ -921,6 +937,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         throw e
                     } catch (e: IOException) {
                         null
+                    } catch (e: SerializationException) {
+                        null  // an unreadable answer must not end the watching (nor the app)
                     }
                     _conversation.update { if (it?.id == id && it.prompt != found) it.copy(prompt = found) else it }
                 }
@@ -1446,7 +1464,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _message.value = describe(e)
         if (e !is ApiException) serverFailed()
         false
-    } catch (e: kotlinx.serialization.SerializationException) {
+    } catch (e: SerializationException) {
         // The server answered, but with something this app cannot read (an older or newer ccc): say so, do not crash.
         _message.value = text(R.string.error_unreadable)
         false
