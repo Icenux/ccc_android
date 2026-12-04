@@ -492,7 +492,7 @@ private fun App(model: AppViewModel) {
             snackbar = snackbar,
             actions = SettingsActions(
                 back = model::back,
-                save = { model.more.changeSettings(it, context.getString(R.string.settings_saved)) },
+                save = { changes, then -> model.more.changeSettings(changes, context.getString(R.string.settings_saved), then) },
                 action = { model.more.settingsAction(it, context.getString(R.string.done)) },
                 savePresets = model::savePromptPresets,
                 deleteLaunchPreset = model.more::deleteLaunchPreset,

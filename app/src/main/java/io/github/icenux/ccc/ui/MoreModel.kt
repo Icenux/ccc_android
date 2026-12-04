@@ -446,9 +446,14 @@ class MoreModel(
 
     fun loadSettings() = go { api -> _settings.value = api.settings() }
 
-    fun changeSettings(changes: Map<String, JsonElement>, done: String) = go { api ->
-        _settings.value = api.changeSettings(changes)
-        say(done)
+    /** [then] hears whether ccc took the changes (the form keeps what was typed when it did not). */
+    fun changeSettings(changes: Map<String, JsonElement>, done: String, then: (Boolean) -> Unit = {}) {
+        scope.launch {
+            then(run { api ->
+                _settings.value = api.changeSettings(changes)
+                say(done)
+            })
+        }
     }
 
     /** "telegram-test", "telegram-off", "discord-test", "discord-off". */
