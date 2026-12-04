@@ -89,7 +89,8 @@ private fun tokens(n: Long): String = "%,d".format(n)
 /** What the routines screen can do. */
 class RoutinesActions(
     val back: () -> Unit,
-    val save: (Routine) -> Unit,
+    /** The callback says whether ccc took it: the dialog closes only then. */
+    val save: (Routine, (Boolean) -> Unit) -> Unit,
     val delete: (Int) -> Unit,
     val enable: (Int, Boolean) -> Unit,
     val run: (Int) -> Unit,
@@ -157,10 +158,7 @@ fun RoutinesScreen(state: Routines?, conversations: List<Conversation>, snackbar
         )
     }
     editing?.let { routine ->
-        RoutineDialog(routine, state, conversations, onClose = { editing = null }) {
-            actions.save(it)
-            editing = null
-        }
+        RoutineDialog(routine, state, conversations, onClose = { editing = null }, onSave = actions.save)
     }
 }
 
@@ -170,8 +168,10 @@ private fun RoutineDialog(
     state: Routines?,
     conversations: List<Conversation>,
     onClose: () -> Unit,
-    onSave: (Routine) -> Unit,
+    onSave: (Routine, (Boolean) -> Unit) -> Unit,
 ) {
+    // It closes once ccc took the routine: refused (a time it cannot read, say), it stays open with what was typed.
+    var saving by remember { mutableStateOf(false) }
     var conversation by rememberSaveable { mutableStateOf(routine.conversationId.toString()) }
     var name by rememberSaveable { mutableStateOf(routine.name) }
     var prompt by rememberSaveable { mutableStateOf(routine.prompt) }
@@ -197,8 +197,14 @@ private fun RoutineDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(routine.copy(conversationId = conversation.toIntOrNull() ?: 0, name = name, prompt = prompt, kind = kind, value = value, fresh = fresh)) },
-                enabled = prompt.isNotBlank() && conversation.isNotEmpty(),
+                onClick = {
+                    saving = true
+                    onSave(routine.copy(conversationId = conversation.toIntOrNull() ?: 0, name = name, prompt = prompt, kind = kind, value = value, fresh = fresh)) { ok ->
+                        saving = false
+                        if (ok) onClose()
+                    }
+                },
+                enabled = prompt.isNotBlank() && conversation.isNotEmpty() && !saving,
             ) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
@@ -211,7 +217,8 @@ private fun RoutineDialog(
 @Composable
 fun LiveSessionsList(
     sessions: List<LiveSession>?,
-    onPrompt: (String, String) -> Unit,
+    /** The session's id and the prompt; the callback says whether ccc took it (the window closes only then). */
+    onPrompt: (String, String, (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var target by remember { mutableStateOf<LiveSession?>(null) }
@@ -236,13 +243,21 @@ fun LiveSessionsList(
     }
     target?.let { session ->
         var prompt by rememberSaveable { mutableStateOf("") }
+        var sending by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { target = null },
             title = { Text(session.name) },
             text = { OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), minLines = 4, keyboardOptions = SentenceKeyboard,
                 placeholder = { Text(stringResource(R.string.message_hint)) }) },
             confirmButton = {
-                TextButton(onClick = { onPrompt(session.sessionId, prompt); target = null }, enabled = prompt.isNotBlank()) {
+                TextButton(
+                    onClick = {
+                        sending = true
+                        // Still this session's window: an answer that comes late must not close another one's.
+                        onPrompt(session.sessionId, prompt) { ok -> sending = false; if (ok && target?.sessionId == session.sessionId) target = null }
+                    },
+                    enabled = prompt.isNotBlank() && !sending,
+                ) {
                     Text(stringResource(R.string.send))
                 }
             },
@@ -353,7 +368,8 @@ private fun DayBars(state: Analytics) {
 /** What ccc's settings screen can do. */
 class SettingsActions(
     val back: () -> Unit,
-    val save: (Map<String, JsonElement>) -> Unit,
+    /** The changed values; the callback says whether ccc took them. */
+    val save: (Map<String, JsonElement>, (Boolean) -> Unit) -> Unit,
     val action: (String) -> Unit,
     val savePresets: (List<PromptPreset>) -> Unit,
     val deleteLaunchPreset: (String) -> Unit,
@@ -392,20 +408,43 @@ fun CccSettingsScreen(
             return@Scaffold
         }
         // The computer's language and look (the TUI's) are not set here: the app has its own language choice.
-        var groups by rememberSaveable(state) { mutableStateOf(state.groups) }
-        var continueText by rememberSaveable(state) { mutableStateOf(state.continueText) }
-        var reserve by rememberSaveable(state) { mutableStateOf(state.usageReserve?.toString() ?: "") }
-        var reviewModel by rememberSaveable(state) { mutableStateOf(state.reviewModel) }
-        var exportFolder by rememberSaveable(state) { mutableStateOf(state.exportFolder) }
-        var exportSend by rememberSaveable(state) { mutableStateOf(state.exportSend) }
-        var archiveFolder by rememberSaveable(state) { mutableStateOf(state.archiveFolder) }
-        var chat by rememberSaveable(state) { mutableStateOf(state.telegram.chat) }
-        var token by rememberSaveable(state) { mutableStateOf("") }
-        var webhook by rememberSaveable(state) { mutableStateOf("") }
+        // Each field starts anew only when its own value changed on the computer (after Save it is what was typed):
+        // keyed by the whole state, any news from ccc — a test message sent, the app coming back to the
+        // foreground — threw away everything typed and not saved yet.
+        var groups by rememberSaveable(state.groups) { mutableStateOf(state.groups) }
+        var continueText by rememberSaveable(state.continueText) { mutableStateOf(state.continueText) }
+        var reserve by rememberSaveable(state.usageReserve) { mutableStateOf(state.usageReserve?.toString() ?: "") }
+        var reviewModel by rememberSaveable(state.reviewModel) { mutableStateOf(state.reviewModel) }
+        var exportFolder by rememberSaveable(state.exportFolder) { mutableStateOf(state.exportFolder) }
+        var exportSend by rememberSaveable(state.exportSend) { mutableStateOf(state.exportSend) }
+        var archiveFolder by rememberSaveable(state.archiveFolder) { mutableStateOf(state.archiveFolder) }
+        var chat by rememberSaveable(state.telegram.chat) { mutableStateOf(state.telegram.chat) }
+        // The secrets are never sent back: typed ones stay in the form until they are saved.
+        var token by rememberSaveable { mutableStateOf("") }
+        var webhook by rememberSaveable { mutableStateOf("") }
         // What each service is told: the keys of the ticked categories, kept in the form until Save.
-        var telegramOn by rememberSaveable(state) { mutableStateOf(state.notifyTelegram.filterValues { it }.keys.joinToString(",")) }
-        var discordOn by rememberSaveable(state) { mutableStateOf(state.notifyDiscord.filterValues { it }.keys.joinToString(",")) }
+        var telegramOn by rememberSaveable(state.notifyTelegram) { mutableStateOf(state.notifyTelegram.filterValues { it }.keys.joinToString(",")) }
+        var discordOn by rememberSaveable(state.notifyDiscord) { mutableStateOf(state.notifyDiscord.filterValues { it }.keys.joinToString(",")) }
         var choosing by rememberSaveable { mutableStateOf("") }
+        val save = {
+            actions.save(buildMap {
+                put("groups", JsonPrimitive(groups))
+                put("continue_text", JsonPrimitive(continueText))
+                put("usage_reserve", reserve.toIntOrNull()?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("review_model", JsonPrimitive(reviewModel))
+                put("export_folder", JsonPrimitive(exportFolder))
+                put("export_send", JsonPrimitive(exportSend))
+                put("archive_folder", JsonPrimitive(archiveFolder))
+                put("telegram_chat", JsonPrimitive(chat))
+                if (token.isNotBlank()) put("telegram_token", JsonPrimitive(token))
+                if (webhook.isNotBlank()) put("discord_webhook", JsonPrimitive(webhook))
+                put("notify_telegram", notifyJson(state.notifyCategories, telegramOn))
+                put("notify_discord", notifyJson(state.notifyCategories, discordOn))
+            }) { saved ->
+                // Saved: the secrets' fields are empty again and say so (refused, what was typed stays).
+                if (saved) { token = ""; webhook = "" }
+            }
+        }
         val off = stringResource(R.string.off)
         // One tab per kind of setting, so each is found in one place; the values of all the tabs are
         // kept together and one Save (on the tabs that have fields) sends them.
@@ -530,30 +569,22 @@ fun CccSettingsScreen(
                     }
                 }
             }
+            // The folders above are fields of the same form: their tab has its Save too, before the connection (which
+            // is no part of it).
+            if (tab == 4) item { SaveButton(save) }
             if (tab == 4) item {
                 connection()
             }
-            if (tab != 3 && tab != 4) item {
-                CccButton(onClick = {
-                    actions.save(buildMap {
-                        put("groups", JsonPrimitive(groups))
-                        put("continue_text", JsonPrimitive(continueText))
-                        put("usage_reserve", reserve.toIntOrNull()?.let { JsonPrimitive(it) } ?: JsonNull)
-                        put("review_model", JsonPrimitive(reviewModel))
-                        put("export_folder", JsonPrimitive(exportFolder))
-                        put("export_send", JsonPrimitive(exportSend))
-                        put("archive_folder", JsonPrimitive(archiveFolder))
-                        put("telegram_chat", JsonPrimitive(chat))
-                        if (token.isNotBlank()) put("telegram_token", JsonPrimitive(token))
-                        if (webhook.isNotBlank()) put("discord_webhook", JsonPrimitive(webhook))
-                        put("notify_telegram", notifyJson(state.notifyCategories, telegramOn))
-                        put("notify_discord", notifyJson(state.notifyCategories, discordOn))
-                    })
-                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
-            }
+            if (tab != 3 && tab != 4) item { SaveButton(save) }
         }
         }
     }
+}
+
+/** One Save for the whole form, on every tab that has fields of it. */
+@Composable
+private fun SaveButton(onSave: () -> Unit) {
+    CccButton(onClick = onSave, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
 }
 
 /** The preset prompts (Alt+1 … 9 in ccc): each change is saved at once. */

@@ -78,11 +78,6 @@ fun statusLabel(status: ConversationStatus): String = stringResource(
     },
 )
 
-@Composable
-fun StatusDot(color: Color, modifier: Modifier = Modifier, pulse: Pulse = Pulse.NONE) {
-    GlowDot(color, modifier, size = 8.dp, pulse = pulse)
-}
-
 /** "14:05" today, else "21. 10. 14:05" — in the phone's time zone. */
 fun shortTime(iso: String?): String? {
     iso ?: return null
@@ -97,25 +92,35 @@ private val pretty = Json { prettyPrint = true }
 
 fun prettyInput(input: JsonObject): String = pretty.encodeToString(JsonObject.serializer(), input)
 
-/** Claude asks to use a tool: what and with which input, Allow / Always / Deny. It pops in on a spring and folds away once decided. */
+/**
+ * Claude asks to use a tool: what and with which input, Allow / Always / Deny. It pops in on a spring and folds away
+ * once decided — once ccc took the decision ([onDecide]'s callback): refused, the card stays to be decided again.
+ */
 @Composable
 fun ApprovalCard(
     permission: Permission,
     conversationName: String?,
-    onDecide: (String) -> Unit,
+    onDecide: (String, (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var decided by androidx.compose.runtime.remember(permission.id) { androidx.compose.runtime.mutableStateOf(false) }
     var shown by androidx.compose.runtime.remember(permission.id) { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(permission.id) { shown = true }
+    // The decision is on its way: the buttons wait for the answer (a second tap would decide twice).
+    var deciding by androidx.compose.runtime.remember(permission.id) { androidx.compose.runtime.mutableStateOf(false) }
     val decide = { decision: String ->
-        decided = true
-        haptic.performHapticFeedback(
-            if (decision == "deny") androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject
-            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm,
-        )
-        onDecide(decision)
+        if (!deciding) {
+            deciding = true
+            haptic.performHapticFeedback(
+                if (decision == "deny") androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject
+                else androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm,
+            )
+            onDecide(decision) { ok ->
+                deciding = false
+                decided = ok
+            }
+        }
     }
     androidx.compose.animation.AnimatedVisibility(
         visible = shown && !decided,
@@ -155,10 +160,10 @@ fun ApprovalCard(
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CccButton(onClick = { decide("allow") }) { Text(stringResource(R.string.allow)) }
-                CccButton(onClick = { decide("always") }, kind = ButtonKind.SECONDARY) { Text(stringResource(R.string.always_allow)) }
+                CccButton(onClick = { decide("allow") }, enabled = !deciding) { Text(stringResource(R.string.allow)) }
+                CccButton(onClick = { decide("always") }, enabled = !deciding, kind = ButtonKind.SECONDARY) { Text(stringResource(R.string.always_allow)) }
                 Spacer(Modifier.weight(1f))
-                CccButton(onClick = { decide("deny") }, kind = ButtonKind.GHOST, color = CccColors.Red) { Text(stringResource(R.string.deny)) }
+                CccButton(onClick = { decide("deny") }, enabled = !deciding, kind = ButtonKind.GHOST, color = CccColors.Red) { Text(stringResource(R.string.deny)) }
             }
         }
     }

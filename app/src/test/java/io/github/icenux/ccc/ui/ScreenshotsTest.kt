@@ -229,7 +229,7 @@ open class ScreenshotsTest {
 
     @Test
     fun routines() = shot("routines", "Nightly") {
-        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, {}, {}, { _, _ -> }, {}))
+        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, { _, _ -> }, {}, { _, _ -> }, {}))
     }
 
     @Test
@@ -294,14 +294,14 @@ open class ScreenshotsTest {
 
     @Test
     fun cccSettings() = shot("ccc_settings", "80 %") {
-        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, {}, {}, {}, {}), initialTab = 1)
+        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, {}, {}), initialTab = 1)
     }
 
     @Test
     fun cccSettingsNotifications() = shot("ccc_settings_notifications", "Telegram", act = {
         compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToIndex(2)
     }) {
-        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, {}, {}, {}, {}), initialTab = 2)
+        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, {}, {}), initialTab = 2)
     }
 
     /** The phone speaks [locale]; the app is set to the other language — the point of the app's own choice. */
@@ -316,7 +316,7 @@ open class ScreenshotsTest {
         shot("ccc_settings_general", label) {
             CompositionLocalProvider(LocalContext provides wrapped, LocalConfiguration provides wrapped.resources.configuration) {
                 CccSettingsScreen(settingsState.copy(groupsChoices = groups), home.promptPresets, SnackbarHostState(),
-                    SettingsActions({}, {}, {}, {}, {}), initialTab = 0, language = appLanguage)
+                    SettingsActions({}, { _, _ -> }, {}, {}, {}), initialTab = 0, language = appLanguage)
             }
         }
     }
@@ -347,7 +347,7 @@ open class ScreenshotsTest {
 
     @Test
     fun approvalsScreen() = shot("approvals_screen", "Bash") {
-        ApprovalsScreen(listOf(permission), SnackbarHostState(), {}, {}, { _, _ -> })
+        ApprovalsScreen(listOf(permission), SnackbarHostState(), {}, {}, { _, _, _ -> })
     }
 
     private fun tap(label: Int) {
@@ -478,7 +478,7 @@ open class ScreenshotsTest {
 
     @Test
     fun routine_delete() = shot("routine_delete", "Nightly", dialog = true) {
-        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, {}, {}, { _, _ -> }, {}))
+        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, { _, _ -> }, {}, { _, _ -> }, {}))
     }
 
     @Test
@@ -488,7 +488,7 @@ open class ScreenshotsTest {
 
     @Test
     fun terminal() = shot("terminal", "Welcome") {
-        TerminalScreen(terminalState, "web", SnackbarHostState(), TerminalActions({}, { _, _ -> }, {}, {}))
+        TerminalScreen(terminalState, "web", SnackbarHostState(), TerminalActions({}, { _, _, _ -> }, {}, {}))
     }
 
     private fun shot(name: String, expect: String, scrollTo: Int? = null, dialog: Boolean = false, act: (() -> Unit)? = null, content: @Composable () -> Unit) {
@@ -511,8 +511,8 @@ open class ScreenshotsTest {
     @Composable
     private fun shell(tab: HomeTab, screen: Screen = Screen.Conversations, content: @Composable () -> Unit) {
         AppShell(
-            ShellState(screen, home.copy(tab = tab), "computer.tailnet.ts.net", 1, notifications = false, effects = true),
-            ShellActions({}, {}, {}, {}),
+            ShellState(screen, home.copy(tab = tab), "computer.tailnet.ts.net", 1),
+            ShellActions({}, {}),
             content,
         )
     }
@@ -537,9 +537,9 @@ open class ScreenshotsTest {
     }
 
     private companion object {
-        val listActions = ConversationsActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+        val listActions = ConversationsActions({}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
         val conversationActions = ConversationActions(
-            {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
+            {}, { _, _ -> }, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
         )
         val terminalState = TerminalState(
             5,
@@ -553,7 +553,7 @@ open class ScreenshotsTest {
                 100, 30, 3, 9,
             ),
         )
-        val agentsActions = AgentsActions({}, { _, _, _ -> }, {}, {}, { _, _, _ -> }, {}, { _, _, _, _ -> }, { _, _ -> }, {})
+        val agentsActions = AgentsActions({}, { _, _, _, _ -> }, {}, {}, { _, _, _, _ -> }, {}, { _, _, _, _, _ -> }, { _, _, _ -> }, {})
 
         val agentsState = AgentsState(
             1,
@@ -657,8 +657,8 @@ open class ScreenshotsTest {
             sendChoices = listOf(Choice("", "Only save to the folder")), telegram = TelegramState(true, "123456789", true),
             launchPresets = listOf("Quick fix", "Review"),
         )
-        val tasksActions = TasksActions({ _, _ -> }, { _, _, _ -> }, {}, { _, _ -> }, {}, {})
-        val detailActions = DetailActions({}, {}, {}, {}, { _, _ -> }, tasksActions)
+        val tasksActions = TasksActions({ _, _, _ -> }, { _, _, _, _ -> }, {}, { _, _ -> }, {}, {})
+        val detailActions = DetailActions({}, {}, {}, {}, { _, _, _ -> }, tasksActions)
 
         val tasksState = TasksState(1, Tasks(paused = false, autoContinue = true, tasks = listOf(
             Task(9, "Add rate limiting to the admin endpoints too"),
@@ -735,7 +735,6 @@ open class ScreenshotsTest {
 
         val conversation = ConversationState(
             id = 1,
-            total = 5,
             detail = ConversationDetail(
                 1, "shop-api", "/home/you/projects/shop-api", "running", "interactive", pending = 1,
                 flags = "bypass permissions · Opus · effort max", model = "Opus 4.7",
