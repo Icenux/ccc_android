@@ -889,7 +889,9 @@ fun SetupContent(
     val context = LocalContext.current
     var address by rememberSaveable { mutableStateOf(server) }
     var token by rememberSaveable { mutableStateOf("") }
-    var busy by rememberSaveable { mutableStateOf(false) }
+    // Not saved: after the screen is made anew (turned while connecting) the answer goes to the old one, and a saved
+    // "busy" stayed on for good — no way to connect again.
+    var busy by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     // Signing out is one tap away from a slip: ask first (this phone: a stronger question).
     var signOutAsk by remember { mutableStateOf<Device?>(null) }
