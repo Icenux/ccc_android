@@ -114,6 +114,29 @@ class ShellTest {
     }
 
     @Test
+    fun `a note being written has no bottom bar to leave it by`() {
+        // The bar went elsewhere at once, past the editor's "save or discard?": the editor has the whole screen.
+        compose.setContent {
+            AppShell(
+                ShellState(Screen.Notes, HomeState(), "computer", null, notifications = false, effects = false, writing = true),
+                ShellActions(tab = {}, screen = {}, notifications = {}, effects = {}),
+            ) { Box(Modifier.fillMaxSize()) }
+        }
+        compose.onNodeWithText(compose.activity.getString(io.github.icenux.ccc.R.string.more)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the notes list keeps the bottom bar`() {
+        compose.setContent {
+            AppShell(
+                ShellState(Screen.Notes, HomeState(), "computer", null, notifications = false, effects = false),
+                ShellActions(tab = {}, screen = {}, notifications = {}, effects = {}),
+            ) { Box(Modifier.fillMaxSize()) }
+        }
+        compose.onNodeWithText(compose.activity.getString(io.github.icenux.ccc.R.string.more)).assertExists()
+    }
+
+    @Test
     fun `the menu opens by More as a window and closes after a choice (#82)`() {
         val screens = mutableListOf<Screen>()
         compose.setContent {

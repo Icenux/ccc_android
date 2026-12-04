@@ -116,6 +116,12 @@ class ShellState(
     val swipeTabs: Boolean = false,
     /** Every ccc this phone is signed in to (#80): the menu's top switches between them. */
     val servers: List<SavedServer> = emptyList(),
+    /**
+     * Something is being written on the screen (a note in its editor): no bottom bar, as in the chat. A tap on the
+     * bar went elsewhere at once and threw the unsaved text away, past the editor's own "save or discard?" (which only
+     * Back and its arrow ask).
+     */
+    val writing: Boolean = false,
 )
 
 class ShellActions(
@@ -135,7 +141,7 @@ class ShellActions(
 @Composable
 fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -> Unit) {
     var menu by rememberSaveable { mutableStateOf(false) }
-    val bar = hasBottomBar(state.screen)
+    val bar = hasBottomBar(state.screen) && !state.writing
     val selected = destOf(state.screen, state.home.tab)
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
