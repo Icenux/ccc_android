@@ -132,13 +132,14 @@ private fun Stop(enabled: Boolean, onClick: () -> Unit) {
 /** What the agents screen can do. */
 class AgentsActions(
     val back: () -> Unit,
-    val review: (String, Boolean, Int?) -> Unit,
+    /** The callbacks of the four that send what was typed say whether ccc took it: the field is emptied only then. */
+    val review: (String, Boolean, Int?, (Boolean) -> Unit) -> Unit,
     val stopReview: () -> Unit,
     val applyReview: (Int) -> Unit,
-    val goal: (String, String, Int?) -> Unit,
+    val goal: (String, String, Int?, (Boolean) -> Unit) -> Unit,
     val stopGoal: () -> Unit,
-    val workflow: (String, String, String, Int?) -> Unit,
-    val answer: (Boolean, String) -> Unit,
+    val workflow: (String, String, String, Int?, (Boolean) -> Unit) -> Unit,
+    val answer: (Boolean, String, (Boolean) -> Unit) -> Unit,
     val stopWorkflow: () -> Unit,
     val openChat: () -> Unit = {},
 )
@@ -197,8 +198,8 @@ private fun LazyListScope.reviewsTab(state: AgentsState, actions: AgentsActions)
             if (untilPass) RoundsField(rounds) { rounds = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Go(stringResource(R.string.review_start), !reviews.active) {
-                    actions.review(instructions, untilPass, rounds.toIntOrNull())
-                    instructions = ""
+                    val sent = instructions
+                    actions.review(sent, untilPass, rounds.toIntOrNull()) { ok -> if (ok && instructions == sent) instructions = "" }
                 }
                 Stop(reviews.active, actions.stopReview)
             }
@@ -265,8 +266,8 @@ private fun LazyListScope.goalsTab(state: AgentsState, name: String, actions: Ag
             RoundsField(rounds) { rounds = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Go(stringResource(R.string.goal_start), !goals.active && goal.isNotBlank()) {
-                    actions.goal(goal, check, rounds.toIntOrNull())
-                    goal = ""
+                    val sent = goal
+                    actions.goal(sent, check, rounds.toIntOrNull()) { ok -> if (ok && goal == sent) goal = "" }
                 }
                 Stop(goals.active, actions.stopGoal)
             }
@@ -317,8 +318,8 @@ private fun LazyListScope.workflowsTab(state: AgentsState, actions: AgentsAction
             RoundsField(rounds) { rounds = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Go(stringResource(R.string.workflow_start), !flows.active && task.isNotBlank() && template.isNotEmpty()) {
-                    actions.workflow(template, task, check, rounds.toIntOrNull())
-                    task = ""
+                    val sent = task
+                    actions.workflow(template, sent, check, rounds.toIntOrNull()) { ok -> if (ok && task == sent) task = "" }
                 }
                 Stop(flows.active, actions.stopWorkflow)
             }
@@ -331,8 +332,12 @@ private fun LazyListScope.workflowsTab(state: AgentsState, actions: AgentsAction
                 OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.workflow_note)) })
                 Row {
-                    Go(stringResource(R.string.approve), true) { actions.answer(true, note); note = "" }
-                    TextButton(onClick = { actions.answer(false, note); note = "" }) {
+                    val answer = { approve: Boolean ->
+                        val sent = note
+                        actions.answer(approve, sent) { ok -> if (ok && note == sent) note = "" }
+                    }
+                    Go(stringResource(R.string.approve), true) { answer(true) }
+                    TextButton(onClick = { answer(false) }) {
                         Text(stringResource(R.string.reject), color = CccColors.Error)
                     }
                 }

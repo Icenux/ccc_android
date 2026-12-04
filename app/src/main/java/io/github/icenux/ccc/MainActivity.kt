@@ -21,7 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -63,6 +65,9 @@ import io.github.icenux.ccc.data.Language
 import io.github.icenux.ccc.ui.SetupContent
 import io.github.icenux.ccc.ui.SetupScreen
 import io.github.icenux.ccc.ui.theme.CccTheme
+
+/** The longest export handed to the share sheet as text (characters; two bytes each in the intent). */
+private const val SHARE_TEXT_LIMIT = 150_000
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by viewModels()
@@ -172,16 +177,22 @@ private fun App(model: AppViewModel) {
         }
     }
     pending?.let { export ->
+        // Shared as text it travels inside the intent, which holds about a megabyte: a long conversation would
+        // crash the app (TransactionTooLargeException) instead of opening the share sheet. It can still be saved.
+        val shareable = export.markdown.length <= SHARE_TEXT_LIMIT
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pending = null },
             title = { androidx.compose.material3.Text(export.filename) },
+            text = if (shareable) null else {
+                { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.export_too_long)) }
+            },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { save.launch(export.filename) }) {
                     androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.export_save))
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                androidx.compose.material3.TextButton(enabled = shareable, onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/markdown"
                         putExtra(Intent.EXTRA_SUBJECT, export.filename)
@@ -189,7 +200,12 @@ private fun App(model: AppViewModel) {
                         putExtra(Intent.EXTRA_TEXT, export.markdown)
                     }
                     pending = null
-                    context.startActivity(Intent.createChooser(send, export.filename))
+                    try {
+                        context.startActivity(Intent.createChooser(send, export.filename))
+                    } catch (e: RuntimeException) {
+                        // Nothing to share with, or the system refused the intent after all: say so, do not crash.
+                        scope.launch { snackbar.showSnackbar(context.getString(R.string.export_share_failed)) }
+                    }
                 }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.export_share)) }
             },
         )
@@ -207,7 +223,17 @@ private fun App(model: AppViewModel) {
                 scope.launch { snackbar.showSnackbar(context.getString(R.string.app_allow_install)) }
                 return@let
             }
-            ApkInstaller.install(context, apk)
+            // Off the main thread (it copies the whole APK into the installer's session), and from the screen's
+            // scope: this effect is cancelled at its first suspension, as said above.
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { ApkInstaller.install(context, apk) }
+                } catch (e: java.io.IOException) {
+                    ApkInstaller.problem.value = context.getString(R.string.app_install_failed, e.message ?: e.javaClass.simpleName)
+                } catch (e: SecurityException) {
+                    ApkInstaller.problem.value = context.getString(R.string.app_install_failed, e.message ?: e.javaClass.simpleName)
+                }
+            }
         }
     }
     // The system's "Install?" screen, opened from the app's own window (not from the receiver: MIUI blocks that).
@@ -218,8 +244,10 @@ private fun App(model: AppViewModel) {
     }
     LaunchedEffect(message) {
         message?.let {
+            // messageShown() changes this effect's key, so the effect is cancelled at its first suspension — and
+            // a snackbar shown from it went away the moment it appeared. The screen's own scope shows it whole.
             model.messageShown()
-            snackbar.showSnackbar(it)
+            scope.launch { snackbar.showSnackbar(it) }
         }
     }
     updateOutcome?.let { UpdateOutcomeDialog(it, model::updateOutcomeShown) }
@@ -256,7 +284,7 @@ private fun App(model: AppViewModel) {
             onDevices = model::loadDevices,
             onSignOutDevice = model::signOutDevice,
             invite = invite,
-            currentServer = model.currentServer,
+            currentServer = model.server,
             onScan = model::scanned,
             onPair = model::pair,
             onInviteDismissed = model::inviteDismissed,
@@ -300,7 +328,6 @@ private fun App(model: AppViewModel) {
                 openTasks = { model.open(Screen.ConversationDetail(it, PAGE_QUEUE)) },
                 addTask = model::addTaskTo,
                 decide = model::decide,
-                settings = { model.open(Screen.CccSettings) },
                 new = { model.open(Screen.NewConversation) },
                 refresh = model::pullToRefresh,
                 search = model::search,
@@ -313,8 +340,7 @@ private fun App(model: AppViewModel) {
                 deleteGroup = model::deleteGroup,
                 routines = { model.open(Screen.Routines) },
                 enableRoutine = model.more::enableRoutine,
-                analytics = { model.open(Screen.Analytics) },
-                promptSession = { id, prompt -> model.more.promptSession(id, prompt, context.getString(R.string.prompt_queued)) },
+                promptSession = { id, prompt, then -> model.more.promptSession(id, prompt, context.getString(R.string.prompt_queued), then) },
                 applyUpdate = model::applyUpdate,
                 restartCcc = model::restartCcc,
                 archive = model::archive,
@@ -448,7 +474,7 @@ private fun App(model: AppViewModel) {
                     onDevices = model::loadDevices,
                     onSignOutDevice = model::signOutDevice,
                     invite = invite,
-                    currentServer = model.currentServer,
+                    currentServer = model.server,
                     onScan = model::scanned,
                     onPair = model::pair,
                     onInviteDismissed = model::inviteDismissed,
@@ -464,7 +490,7 @@ private fun App(model: AppViewModel) {
             snackbar = snackbar,
             actions = SettingsActions(
                 back = model::back,
-                save = { model.more.changeSettings(it, context.getString(R.string.settings_saved)) },
+                save = { changes, then -> model.more.changeSettings(changes, context.getString(R.string.settings_saved), then) },
                 action = { model.more.settingsAction(it, context.getString(R.string.done)) },
                 savePresets = model::savePromptPresets,
                 deleteLaunchPreset = model.more::deleteLaunchPreset,
@@ -539,16 +565,13 @@ private fun App(model: AppViewModel) {
             home = home,
             server = model.server,
             liveSessions = sessions?.size,
-            notifications = notifications,
-            effects = effects,
             swipeTabs = swipeTabs,
             servers = servers,
+            writing = (base == Screen.Notes || base == Screen.NotesArchive) && notes.open != null && !notes.archived,
         ),
         actions = ShellActions(
             tab = { model.goTo(it) },
             screen = { model.goTo(it) },
-            notifications = model::setNotifications,
-            effects = model::setEffects,
             switchServer = model::switchServer,
             addServer = model::addServer,
         ),

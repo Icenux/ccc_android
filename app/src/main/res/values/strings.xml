@@ -124,6 +124,7 @@
     <string name="folder_not_allowed">This folder is not among the allowed ones: the conversation can\'t be started here.</string>
     <string name="claude_account">Claude account</string>
     <string name="account_inherited">As ccc was started</string>
+    <string name="account_api">%1$s (API)</string>
     <string name="name_optional">Name (optional: the folder\'s)</string>
     <string name="pull_request">Pull request (number or URL)</string>
     <string name="remote_control">Remote control (phone / claude.ai)</string>
@@ -389,6 +390,8 @@
     <string name="notification_settings">Notification settings</string>
     <string name="export_save">Save to file</string>
     <string name="export_share">Share</string>
+    <string name="export_too_long">This conversation is too long to share as text. Save it to a file instead.</string>
+    <string name="export_share_failed">Sharing did not work. Save it to a file instead.</string>
     <string name="battery">Battery optimisation settings</string>
     <string name="watch_title">ccc is watching your conversations</string>
     <string name="watch_text">Approvals and conversations that need you come as notifications.</string>
@@ -459,6 +462,7 @@
     <string name="goal_queued">queued</string>
     <string name="goal_open_chat">Open chat</string>
     <string name="goal_conversation">Conversation %1$s</string>
+    <string name="goal_number">goal #%1$d</string>
     <string name="claude_working">Claude is working</string>
     <string name="claude_working_for">Claude is working · %1$s</string>
     <string name="took_for">took %1$s</string>
@@ -547,6 +551,7 @@
     <string name="runs_empty">This conversation has not started any subagent.</string>
     <string name="runs_unavailable">This ccc does not know subagent runs yet. Update ccc on the computer.</string>
     <string name="runs_sum_total">runs</string>
+    <string name="run_kind_unknown">agent</string>
     <string name="runs_sum_running">running</string>
     <string name="runs_sum_errors">errors</string>
     <string name="runs_sum_time">total</string>

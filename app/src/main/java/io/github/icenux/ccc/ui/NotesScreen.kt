@@ -210,8 +210,10 @@ private fun DeleteNoteDialog(note: Note, onDismiss: () -> Unit, onDelete: () -> 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoteEditor(note: Note, archived: Boolean, snackbar: SnackbarHostState, actions: NotesActions) {
-    var text by rememberSaveable(note.path, note.version) { mutableStateOf(note.content) }
-    var preview by rememberSaveable(note.path) { mutableStateOf(!note.isNew || archived) }
+    // A note not saved yet is not told apart by its path: naming it again must not start its text anew.
+    val identity = if (note.isNew) "" else note.path
+    var text by rememberSaveable(identity, note.version) { mutableStateOf(note.content) }
+    var preview by rememberSaveable(identity) { mutableStateOf(!note.isNew || archived) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf(false) }

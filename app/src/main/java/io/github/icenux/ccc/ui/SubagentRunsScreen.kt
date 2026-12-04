@@ -195,12 +195,13 @@ private fun RunTree(runs: SubagentRuns, onOpen: (SubagentRun) -> Unit) {
             }
             items(shown, key = { "run:${it.run.id}" }) { row ->
                 val run = row.run
+                val unnamed = stringResource(R.string.run_kind_unknown)
                 TreeLine(
                     prefix = row.prefix,
                     name = {
                         Text(
                             buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = CccColors.Text)) { append(run.kind.ifBlank { "agent" }) }
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = CccColors.Text)) { append(run.kind.ifBlank { unnamed }) }
                                 if (run.description.isNotBlank()) withStyle(SpanStyle(color = CccColors.Dim)) { append(" · " + run.description) }
                             },
                             style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,

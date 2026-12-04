@@ -61,14 +61,6 @@ object HudIcons {
         moveTo(9f, 12f); lineTo(11f, 14f); lineTo(15f, 10f)
     }
 
-    val Routines = icon("Routines") {
-        box(4f, 6f, 20f, 20f)
-        moveTo(4f, 10f); lineTo(20f, 10f)
-        moveTo(8f, 3f); lineTo(8f, 7f)
-        moveTo(16f, 3f); lineTo(16f, 7f)
-        moveTo(9f, 15f); lineTo(11f, 17f); lineTo(15f, 13f)
-    }
-
     /** A sheet of paper with lines of text (the notes). */
     val Notes = icon("Notes") {
         moveTo(6f, 3f); lineTo(14f, 3f); lineTo(18f, 7f); lineTo(18f, 21f); lineTo(6f, 21f); close()
@@ -124,16 +116,5 @@ object HudIcons {
         moveTo(12f, 3f); curveTo(17f, 3f, 21f, 7f, 21f, 12f)
         moveTo(21f, 12f); curveTo(21f, 17f, 17f, 21f, 12f, 21f)
         moveTo(12f, 21f); curveTo(7f, 21f, 3f, 17f, 3f, 12f)
-    }
-
-    val Stop = icon("Stop") {
-        moveTo(12f, 3f); curveTo(17f, 3f, 21f, 7f, 21f, 12f); curveTo(21f, 17f, 17f, 21f, 12f, 21f)
-        curveTo(7f, 21f, 3f, 17f, 3f, 12f); curveTo(3f, 7f, 7f, 3f, 12f, 3f); close()
-        box(9f, 9f, 15f, 15f)
-    }
-
-    val Handle = icon("Handle", width = 2f) {
-        moveTo(7f, 8f); lineTo(11f, 12f); lineTo(7f, 16f)
-        moveTo(13f, 8f); lineTo(17f, 12f); lineTo(13f, 16f)
     }
 }
