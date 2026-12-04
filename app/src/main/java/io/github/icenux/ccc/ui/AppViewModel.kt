@@ -1146,6 +1146,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // --- a new conversation -------------------------------------------------------------------
 
     private fun loadLaunchOptions() {
+        // Opened anew: why the last Start was refused is no news about this one.
+        _newConversation.update { it.copy(error = "") }
         val client = api ?: return
         viewModelScope.launch {
             guard {
@@ -1450,36 +1452,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
+    /**
+     * What each list of the new conversation was asked for last (the folder and the account): an answer for another
+     * folder — an earlier, slower one — is not the list of the one typed now.
+     */
+    private var sessionsWanted = ""
+    private var mcpWanted = ""
+    private var agentsWanted = ""
+
     fun loadSessions(path: String) {
         val client = api ?: return
         val key = _newConversation.value.loadedFor(path)
+        if (path.isNotBlank()) sessionsWanted = key
         if (path.isBlank() || _newConversation.value.sessionsFor == key) return
         val account = _newConversation.value.account
         viewModelScope.launch {
-            val sessions = folderCall(path) { client.sessions(path, account) }
-            _newConversation.update { if (it.account == account) it.copy(sessions = sessions, sessionsFor = key) else it }
+            val sessions = folderCall(path, { sessionsWanted == key }) { client.sessions(path, account) }
+            _newConversation.update { if (it.account == account && sessionsWanted == key) it.copy(sessions = sessions, sessionsFor = key) else it }
         }
     }
 
     fun loadMcpServers(path: String) {
         val client = api ?: return
         val key = _newConversation.value.loadedFor(path)
+        if (path.isNotBlank()) mcpWanted = key
         if (path.isBlank() || _newConversation.value.mcpFor == key) return
         val account = _newConversation.value.account
         viewModelScope.launch {
-            val servers = folderCall(path) { client.mcpServers(path, account) }
-            _newConversation.update { if (it.account == account) it.copy(mcpServers = servers, mcpFor = key) else it }
+            val servers = folderCall(path, { mcpWanted == key }) { client.mcpServers(path, account) }
+            _newConversation.update { if (it.account == account && mcpWanted == key) it.copy(mcpServers = servers, mcpFor = key) else it }
         }
     }
 
     fun loadAgents(path: String) {
         val client = api ?: return
         val key = _newConversation.value.loadedFor(path)
+        if (path.isNotBlank()) agentsWanted = key
         if (path.isBlank() || _newConversation.value.agentsFor == key) return
         val account = _newConversation.value.account
         viewModelScope.launch {
-            val agents = folderCall(path) { client.agentsOf(path, account) }
-            _newConversation.update { if (it.account == account) it.copy(agents = agents, agentsFor = key) else it }
+            val agents = folderCall(path, { agentsWanted == key }) { client.agentsOf(path, account) }
+            _newConversation.update { if (it.account == account && agentsWanted == key) it.copy(agents = agents, agentsFor = key) else it }
         }
     }
 
@@ -1492,11 +1505,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         null
     }
 
-    /** A folder-specific call; a 403 means the folder is not allowed (not the role): remember the server's words. */
-    private suspend fun <T> folderCall(path: String, block: suspend () -> List<T>): List<T> = try {
-        block().also { _newConversation.update { it.copy(folderDenied = "", deniedFor = "") } }
+    /**
+     * A folder-specific call; a 403 means the folder is not allowed (not the role): remember the server's words —
+     * while the answer is still [wanted] (a late one for a folder typed before says nothing about this one).
+     */
+    private suspend fun <T> folderCall(path: String, wanted: () -> Boolean, block: suspend () -> List<T>): List<T> = try {
+        block().also { if (wanted()) _newConversation.update { it.copy(folderDenied = "", deniedFor = "") } }
     } catch (e: ApiException) {
-        if (e.code == 403) _newConversation.update { it.copy(folderDenied = e.message ?: "", deniedFor = path) }
+        if (e.code == 403 && wanted()) _newConversation.update { it.copy(folderDenied = e.message ?: "", deniedFor = path) }
         emptyList()
     } catch (e: CancellationException) {
         throw e

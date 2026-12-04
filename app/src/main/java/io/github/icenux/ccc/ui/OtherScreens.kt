@@ -181,6 +181,9 @@ fun NewConversationSheet(
     onAccount: (String?) -> Unit = {},
 ) {
     var sessionId by rememberSaveable { mutableStateOf("") }
+    // What the session was picked for (the folder and the account, as the lists are kept): for another folder or
+    // account it is no choice at all — Start would resume a session that is not there.
+    var sessionFor by rememberSaveable { mutableStateOf("") }
     var path by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var pr by rememberSaveable { mutableStateOf("") }
@@ -205,6 +208,7 @@ fun NewConversationSheet(
         }
     }
     val resume = RESUME in selection
+    val pickedSession = sessionId.takeIf { sessionFor == state.copy(account = chosenAccount).loadedFor(path.trim()) }.orEmpty()
     // Outside the folders ccc allows the app (ccc api roots): told at once, Start stays off; the server checks again.
     val outsideAllowed = state.allowed != null && path.isNotBlank() && !insideAllowed(path, state.allowed.folders)
     val folderDenied = outsideAllowed || (state.folderDenied.isNotEmpty() && state.deniedFor == path.trim())
@@ -355,7 +359,10 @@ fun NewConversationSheet(
                 }
             }
             if (resume) {
-                SessionList(state, path.trim(), sessionId) { sessionId = it }
+                SessionList(state, path.trim(), pickedSession) {
+                    sessionId = it
+                    sessionFor = state.copy(account = chosenAccount).loadedFor(path.trim())
+                }
             }
             if (FROM_PR in selection) {
                 OutlinedTextField(
@@ -385,10 +392,10 @@ fun NewConversationSheet(
                 CccButton(
                     onClick = {
                         onCreate(NewConversation(path.trim(), name.trim(), selection, pr.trim(),
-                            if (resume) sessionId else "", remote, autoContinue, prompt, worktree && worktreeFits,
+                            if (resume) pickedSession else "", remote, autoContinue, prompt, worktree && worktreeFits,
                             account = chosenAccount))
                     },
-                    enabled = path.isNotBlank() && !state.creating && !folderDenied && (!resume || sessionId.isNotEmpty()),
+                    enabled = path.isNotBlank() && !state.creating && !folderDenied && (!resume || pickedSession.isNotEmpty()),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(56.dp),
                 ) {
                     if (state.creating) CircularProgressIndicator(Modifier.size(24.dp), color = CccColors.Background, strokeWidth = 2.dp)
@@ -596,10 +603,12 @@ private fun SessionList(state: NewConversationState, path: String, chosen: Strin
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.sessions), style = MaterialTheme.typography.titleSmall, color = CccColors.Title,
             fontWeight = FontWeight.Bold)
-        if (state.sessionsFor == state.loadedFor(path) && state.sessions.isEmpty()) {
+        // Only this folder's (and account's): the list of the one typed before is not offered for it.
+        val sessions = if (state.sessionsFor == state.loadedFor(path)) state.sessions else emptyList()
+        if (state.sessionsFor == state.loadedFor(path) && sessions.isEmpty()) {
             Text(stringResource(R.string.sessions_none), color = CccColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        state.sessions.take(20).forEach { session ->
+        sessions.take(20).forEach { session ->
             Row(
                 Modifier.fillMaxWidth().clickable { onChoose(session.sessionId) },
                 verticalAlignment = Alignment.CenterVertically,
