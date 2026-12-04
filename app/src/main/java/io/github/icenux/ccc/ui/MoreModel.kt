@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 
 private const val TERMINAL_REFRESH_MS = 1_000L
@@ -100,7 +101,12 @@ class MoreModel(
 
     fun openAgents(id: Int) {
         _agents.value = AgentsState(id)
-        go { api -> _agents.update { it?.copy(templates = api.workflowTemplates()) } }
+        // Everywhere below: the call first, then update {} with its result. update {} runs its block again when the
+        // state changed meanwhile, and a request inside it was then sent twice (a note created twice: 409).
+        go { api ->
+            val templates = api.workflowTemplates()
+            _agents.update { if (it?.id == id) it.copy(templates = templates) else it }
+        }
         scope.launch { reloadAgents(id) }
     }
 
@@ -121,29 +127,33 @@ class MoreModel(
         }
     }
 
-    private fun agentAction(block: suspend (CccApi, Int) -> Unit) {
-        val id = _agents.value?.id ?: return
-        go { api ->
-            block(api, id)
-            reloadAgents(id)
+    /** [then] hears whether ccc took it: what was typed for it is kept until then. */
+    private fun agentAction(then: (Boolean) -> Unit = {}, block: suspend (CccApi, Int) -> Unit) {
+        val id = _agents.value?.id ?: return then(false)
+        scope.launch {
+            val ok = run { api -> block(api, id) }
+            then(ok)
+            if (ok) reloadAgents(id)
         }
     }
 
-    fun requestReview(instructions: String, untilPass: Boolean, rounds: Int?) =
-        agentAction { api, id -> api.requestReview(id, instructions, untilPass, rounds) }
+    fun requestReview(instructions: String, untilPass: Boolean, rounds: Int?, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.requestReview(id, instructions, untilPass, rounds) }
 
     fun stopReview() = agentAction { api, id -> api.stopReview(id) }
 
     fun applyReview(reviewId: Int) = agentAction { api, _ -> api.applyReview(reviewId) }
 
-    fun startGoal(goal: String, check: String, rounds: Int?) = agentAction { api, id -> api.startGoal(id, goal, check, rounds) }
+    fun startGoal(goal: String, check: String, rounds: Int?, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.startGoal(id, goal, check, rounds) }
 
     fun stopGoal() = agentAction { api, id -> api.stopGoal(id) }
 
-    fun startWorkflow(template: String, task: String, check: String, rounds: Int?) =
-        agentAction { api, id -> api.startWorkflow(id, template, task, check, rounds) }
+    fun startWorkflow(template: String, task: String, check: String, rounds: Int?, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.startWorkflow(id, template, task, check, rounds) }
 
-    fun answerWorkflow(approve: Boolean, note: String) = agentAction { api, id -> api.answerWorkflow(id, approve, note) }
+    fun answerWorkflow(approve: Boolean, note: String, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.answerWorkflow(id, approve, note) }
 
     fun stopWorkflow() = agentAction { api, id -> api.stopWorkflow(id) }
 
@@ -151,8 +161,11 @@ class MoreModel(
 
     fun loadRoutines() = go { api -> _routines.value = api.routines() }
 
-    fun saveRoutine(routine: Routine) = go { api ->
-        _routines.value = if (routine.id == 0) api.addRoutine(routine) else api.editRoutine(routine)
+    /** [then] hears whether ccc took it (the dialog stays open with what was typed when it did not). */
+    fun saveRoutine(routine: Routine, then: (Boolean) -> Unit = {}) {
+        scope.launch {
+            then(run { api -> _routines.value = if (routine.id == 0) api.addRoutine(routine) else api.editRoutine(routine) })
+        }
     }
 
     fun deleteRoutine(id: Int) = go { api -> _routines.value = api.deleteRoutine(id) }
@@ -182,7 +195,13 @@ class MoreModel(
     }
 
     /** Open one note whole (the list has no text). */
-    fun openNote(path: String) = go { api -> _notes.update { it.copy(open = api.note(path, it.archived)) } }
+    fun openNote(path: String) {
+        val archived = _notes.value.archived
+        go { api ->
+            val note = api.note(path, archived)
+            _notes.update { if (it.archived == archived) it.copy(open = note) else it }
+        }
+    }
 
     /** Into the archive, or ([archived] false) back into the list; the note closes. */
     fun archiveNote(note: Note, archived: Boolean) = go { api ->
@@ -210,10 +229,12 @@ class MoreModel(
         scope.launch {
             val ok = run { api ->
                 if (note.isNew) {
-                    _notes.update { it.copy(open = api.createNote(note.path, content)) }
+                    val created = api.createNote(note.path, content)
+                    _notes.update { it.copy(open = created) }
                 } else {
                     try {
-                        _notes.update { it.copy(open = api.updateNote(note.path, content, note.version)) }
+                        val updated = api.updateNote(note.path, content, note.version)
+                        _notes.update { it.copy(open = updated) }
                     } catch (e: ApiException) {
                         if (e.code != 409) throw e
                         var number = 1
@@ -247,7 +268,10 @@ class MoreModel(
             return
         }
         scope.launch {
-            val ok = run { api -> _notes.update { it.copy(open = api.renameNote(note.path, to)) } }
+            val ok = run { api ->
+                val renamed = api.renameNote(note.path, to)
+                _notes.update { it.copy(open = renamed) }
+            }
             if (ok) loadNotes(_notes.value.query)
             then(ok)
         }
@@ -263,26 +287,37 @@ class MoreModel(
 
     /** What a new agent is offered, once; the list itself is loaded for the folder the screen shows. */
     fun openSubagents() {
-        if (_subagents.value.options == null) go { api -> _subagents.update { it.copy(options = api.subagentOptions()) } }
+        if (_subagents.value.options == null) go { api ->
+            val options = api.subagentOptions()
+            _subagents.update { it.copy(options = options) }
+        }
     }
 
     /** The agents for [path] (a folder; "" = only the user's). */
     fun loadSubagents(path: String) {
         _subagents.update { it.copy(path = path, agents = null) }
         go { api ->
-            val found = api.subagents(path)
-            _subagents.update { if (it.path == path) it.copy(agents = found) else it }
+            showSubagents(path, api.subagents(path))
         }
     }
 
     private fun reloadSubagents() {
         val path = _subagents.value.path
-        go { api -> _subagents.update { it.copy(agents = api.subagents(path)) } }
+        go { api -> showSubagents(path, api.subagents(path)) }
+    }
+
+    /** The list loaded for [path], unless another folder is shown by now. */
+    private fun showSubagents(path: String, found: List<Subagent>) {
+        _subagents.update { if (it.path == path) it.copy(agents = found) else it }
     }
 
     /** Open one agent for editing: the list has no prompts, so it is fetched whole. */
     fun editSubagent(agent: Subagent) {
-        go { api -> _subagents.update { it.copy(editing = api.subagent(agent.scope, agent.name, it.path)) } }
+        val path = _subagents.value.path
+        go { api ->
+            val whole = api.subagent(agent.scope, agent.name, path)
+            _subagents.update { if (it.path == path) it.copy(editing = whole) else it }
+        }
     }
 
     fun closeSubagent() = _subagents.update { it.copy(editing = null) }
@@ -294,7 +329,7 @@ class MoreModel(
             val ok = run { api ->
                 val made = api.createSubagent(agent, path)
                 if (made.newFolder) say(restartHint)
-                _subagents.update { it.copy(agents = api.subagents(path)) }
+                showSubagents(path, api.subagents(path))
             }
             then(ok)
         }
@@ -312,7 +347,7 @@ class MoreModel(
         val path = _subagents.value.path
         go { api ->
             api.deleteSubagent(agent.scope, agent.name, path)
-            _subagents.update { it.copy(agents = api.subagents(path)) }
+            showSubagents(path, api.subagents(path))
         }
     }
 
@@ -329,9 +364,14 @@ class MoreModel(
 
     fun loadSessions() = go { api -> _sessions.value = api.liveSessions() }
 
-    fun promptSession(sessionId: String, prompt: String, done: String) = go { api ->
-        api.promptLiveSession(sessionId, prompt)
-        say(done)
+    /** [then] hears whether ccc took the prompt (what was typed is kept when it did not). */
+    fun promptSession(sessionId: String, prompt: String, done: String, then: (Boolean) -> Unit = {}) {
+        scope.launch {
+            then(run { api ->
+                api.promptLiveSession(sessionId, prompt)
+                say(done)
+            })
+        }
     }
 
     // --- analytics -------------------------------------------------------------------------------
@@ -369,6 +409,9 @@ class MoreModel(
                         throw e
                     } catch (e: IOException) {
                         _terminal.update { if (it?.id == id) it.copy(error = e.message) else it }
+                    } catch (e: SerializationException) {
+                        // An answer the app cannot read: shown like any other failure, the watching goes on.
+                        _terminal.update { if (it?.id == id) it.copy(error = e.message) else it }
                     }
                 }
                 delay(TERMINAL_REFRESH_MS)
@@ -381,16 +424,22 @@ class MoreModel(
         _terminal.value = null
     }
 
-    private fun terminalInput(block: suspend (CccApi, Int) -> io.github.icenux.ccc.data.Terminal) {
-        val id = _terminal.value?.id ?: return
-        go { api ->
-            val shown = block(api, id)
-            _terminal.update { if (it?.id == id) it.copy(terminal = shown.copy(history = it.terminal?.history.orEmpty()), error = null) else it }
+    private fun terminalInput(then: (Boolean) -> Unit = {}, block: suspend (CccApi, Int) -> io.github.icenux.ccc.data.Terminal) {
+        val id = _terminal.value?.id ?: return then(false)
+        scope.launch {
+            then(run { api ->
+                val shown = block(api, id)
+                _terminal.update { if (it?.id == id) it.copy(terminal = shown.copy(history = it.terminal?.history.orEmpty()), error = null) else it }
+            })
         }
     }
 
-    /** Sent from the terminal: at once (Claude Code's "send now"), never waiting for the turn — the bolt. */
-    fun terminalPaste(text: String, submit: Boolean) = terminalInput { api, id -> api.terminalPaste(id, text, submit, now = submit) }
+    /**
+     * Sent from the terminal: at once (Claude Code's "send now"), never waiting for the turn — the bolt.
+     * [then] hears whether it got there (the draft is kept when it did not).
+     */
+    fun terminalPaste(text: String, submit: Boolean, then: (Boolean) -> Unit = {}) =
+        terminalInput(then) { api, id -> api.terminalPaste(id, text, submit, now = submit) }
 
     fun terminalKeys(keys: List<String>) = terminalInput { api, id -> api.terminalKeys(id, keys) }
 
@@ -415,9 +464,14 @@ class MoreModel(
 
     fun loadSettings() = go { api -> _settings.value = api.settings() }
 
-    fun changeSettings(changes: Map<String, JsonElement>, done: String) = go { api ->
-        _settings.value = api.changeSettings(changes)
-        say(done)
+    /** [then] hears whether ccc took the changes (the form keeps what was typed when it did not). */
+    fun changeSettings(changes: Map<String, JsonElement>, done: String, then: (Boolean) -> Unit = {}) {
+        scope.launch {
+            then(run { api ->
+                _settings.value = api.changeSettings(changes)
+                say(done)
+            })
+        }
     }
 
     /** "telegram-test", "telegram-off", "discord-test", "discord-off". */

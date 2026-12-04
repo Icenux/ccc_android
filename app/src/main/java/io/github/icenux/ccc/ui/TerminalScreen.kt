@@ -91,7 +91,8 @@ fun screenText(screen: String): AnnotatedString = buildAnnotatedString {
 /** What the terminal screen can do. */
 class TerminalActions(
     val back: () -> Unit,
-    val paste: (String, Boolean) -> Unit,
+    /** The text, whether it is submitted; the callback says whether it got there. */
+    val paste: (String, Boolean, (Boolean) -> Unit) -> Unit,
     val keys: (List<String>) -> Unit,
     val type: (String) -> Unit,
 )
@@ -121,7 +122,15 @@ fun TerminalScreen(state: TerminalState, name: String, snackbar: SnackbarHostSta
                     OutlinedTextField(draft, { drafts[state.id] = TextFieldValue(it, TextRange(it.length)) }, Modifier.weight(1f),
                         placeholder = { Text(stringResource(R.string.terminal_hint)) }, maxLines = 4)
                     // Straight into Claude Code, never through ccc's queue: the bolt, as "send immediately" in the chat.
-                    IconButton(onClick = { actions.paste(draft, true); drafts[state.id] = TextFieldValue("") }, enabled = draft.isNotBlank()) {
+                    // The draft goes away once it got there, and only if it is still what was sent (refused, or typed
+                    // on meanwhile, it stays).
+                    IconButton(
+                        onClick = {
+                            val sent = draft
+                            actions.paste(sent, true) { ok -> if (ok && drafts[state.id].text == sent) drafts[state.id] = TextFieldValue("") }
+                        },
+                        enabled = draft.isNotBlank(),
+                    ) {
                         Icon(HudIcons.Bolt, stringResource(R.string.send_immediately),
                             tint = if (draft.isNotBlank()) CccColors.Amber else CccColors.Faint)
                     }

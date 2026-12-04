@@ -232,7 +232,7 @@ internal fun GoalLoop(goal: Goal, name: String, active: Boolean, onStop: () -> U
                     Text(stringResource(R.string.goal_conversation, name), style = MaterialTheme.typography.titleSmall, color = CccColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     shortTime(goal.createdAt)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = CccColors.Faint) }
                 }
-                CccChip("goal #${goal.id}", color = CccColors.Cyan)
+                CccChip(stringResource(R.string.goal_number, goal.id), color = CccColors.Cyan)
             }
         }
     }

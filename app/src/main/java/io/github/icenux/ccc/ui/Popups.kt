@@ -104,7 +104,7 @@ fun SearchPopup(state: SearchState, onSearch: (String) -> Unit, onOpen: (Int) ->
 @Composable
 fun ApprovalsPopup(
     permissions: List<Permission>,
-    onDecide: (Permission, String) -> Unit,
+    onDecide: (Permission, String, (Boolean) -> Unit) -> Unit,
     onOpen: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -119,7 +119,7 @@ fun ApprovalsPopup(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(permissions, key = { it.id }) { permission ->
                 Column {
-                    ApprovalCard(permission, permission.conversation, onDecide = { onDecide(permission, it) })
+                    ApprovalCard(permission, permission.conversation, onDecide = { decision, done -> onDecide(permission, decision, done) })
                     TextButton(onClick = { onOpen(permission.conversationId) }) {
                         Text(permission.conversation ?: "#${permission.conversationId}")
                     }

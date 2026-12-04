@@ -141,7 +141,7 @@ fun ApprovalsScreen(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onOpen: (Int) -> Unit,
-    onDecide: (Permission, String) -> Unit,
+    onDecide: (Permission, String, (Boolean) -> Unit) -> Unit,
 ) {
     Scaffold(
         topBar = { TopBar(stringResource(R.string.approvals), onBack) },
@@ -157,7 +157,7 @@ fun ApprovalsScreen(
             }
             items(permissions, key = { it.id }) { permission ->
                 Column {
-                    ApprovalCard(permission, permission.conversation, onDecide = { onDecide(permission, it) })
+                    ApprovalCard(permission, permission.conversation, onDecide = { decision, done -> onDecide(permission, decision, done) })
                     androidx.compose.material3.TextButton(onClick = { onOpen(permission.conversationId) }) {
                         Text(permission.conversation ?: "#${permission.conversationId}")
                     }
@@ -181,6 +181,9 @@ fun NewConversationSheet(
     onAccount: (String?) -> Unit = {},
 ) {
     var sessionId by rememberSaveable { mutableStateOf("") }
+    // What the session was picked for (the folder and the account, as the lists are kept): for another folder or
+    // account it is no choice at all — Start would resume a session that is not there.
+    var sessionFor by rememberSaveable { mutableStateOf("") }
     var path by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var pr by rememberSaveable { mutableStateOf("") }
@@ -205,6 +208,7 @@ fun NewConversationSheet(
         }
     }
     val resume = RESUME in selection
+    val pickedSession = sessionId.takeIf { sessionFor == state.copy(account = chosenAccount).loadedFor(path.trim()) }.orEmpty()
     // Outside the folders ccc allows the app (ccc api roots): told at once, Start stays off; the server checks again.
     val outsideAllowed = state.allowed != null && path.isNotBlank() && !insideAllowed(path, state.allowed.folders)
     val folderDenied = outsideAllowed || (state.folderDenied.isNotEmpty() && state.deniedFor == path.trim())
@@ -355,7 +359,10 @@ fun NewConversationSheet(
                 }
             }
             if (resume) {
-                SessionList(state, path.trim(), sessionId) { sessionId = it }
+                SessionList(state, path.trim(), pickedSession) {
+                    sessionId = it
+                    sessionFor = state.copy(account = chosenAccount).loadedFor(path.trim())
+                }
             }
             if (FROM_PR in selection) {
                 OutlinedTextField(
@@ -385,10 +392,10 @@ fun NewConversationSheet(
                 CccButton(
                     onClick = {
                         onCreate(NewConversation(path.trim(), name.trim(), selection, pr.trim(),
-                            if (resume) sessionId else "", remote, autoContinue, prompt, worktree && worktreeFits,
+                            if (resume) pickedSession else "", remote, autoContinue, prompt, worktree && worktreeFits,
                             account = chosenAccount))
                     },
-                    enabled = path.isNotBlank() && !state.creating && !folderDenied && (!resume || sessionId.isNotEmpty()),
+                    enabled = path.isNotBlank() && !state.creating && !folderDenied && (!resume || pickedSession.isNotEmpty()),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(56.dp),
                 ) {
                     if (state.creating) CircularProgressIndicator(Modifier.size(24.dp), color = CccColors.Background, strokeWidth = 2.dp)
@@ -468,8 +475,9 @@ private fun AccountChoice(accounts: List<Account>, default: String, chosen: Stri
             fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             accounts.forEach { a ->
-                val name = a.name.ifEmpty { stringResource(R.string.account_inherited) } +
-                    (if (a.kind == "command") " (API)" else "") + (if (a.name == default && default.isNotEmpty()) " ★" else "")
+                val own = a.name.ifEmpty { stringResource(R.string.account_inherited) }
+                val name = (if (a.kind == "command") stringResource(R.string.account_api, own) else own) +
+                    (if (a.name == default && default.isNotEmpty()) " ★" else "")
                 FilterChip(
                     selected = a.name == (chosen ?: default),
                     onClick = { onPick(a.name) },
@@ -596,10 +604,12 @@ private fun SessionList(state: NewConversationState, path: String, chosen: Strin
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.sessions), style = MaterialTheme.typography.titleSmall, color = CccColors.Title,
             fontWeight = FontWeight.Bold)
-        if (state.sessionsFor == state.loadedFor(path) && state.sessions.isEmpty()) {
+        // Only this folder's (and account's): the list of the one typed before is not offered for it.
+        val sessions = if (state.sessionsFor == state.loadedFor(path)) state.sessions else emptyList()
+        if (state.sessionsFor == state.loadedFor(path) && sessions.isEmpty()) {
             Text(stringResource(R.string.sessions_none), color = CccColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        state.sessions.take(20).forEach { session ->
+        sessions.take(20).forEach { session ->
             Row(
                 Modifier.fillMaxWidth().clickable { onChoose(session.sessionId) },
                 verticalAlignment = Alignment.CenterVertically,
@@ -880,7 +890,9 @@ fun SetupContent(
     val context = LocalContext.current
     var address by rememberSaveable { mutableStateOf(server) }
     var token by rememberSaveable { mutableStateOf("") }
-    var busy by rememberSaveable { mutableStateOf(false) }
+    // Not saved: after the screen is made anew (turned while connecting) the answer goes to the old one, and a saved
+    // "busy" stayed on for good — no way to connect again.
+    var busy by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     // Signing out is one tap away from a slip: ask first (this phone: a stronger question).
     var signOutAsk by remember { mutableStateOf<Device?>(null) }

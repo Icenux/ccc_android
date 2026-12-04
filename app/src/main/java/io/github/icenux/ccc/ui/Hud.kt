@@ -75,18 +75,6 @@ import io.github.icenux.ccc.ui.theme.effects
 
 // --- glow -------------------------------------------------------------------------------------------------
 
-/** A soft radial glow behind a small thing (a status dot, a button): cheaper than a coloured Modifier.shadow. */
-@Composable
-fun Modifier.glowBehind(color: Color, radius: Dp = 12.dp, alpha: Float = 0.5f): Modifier =
-    if (!effects().glow) this else this.drawBehind {
-        val r = radius.toPx()
-        drawCircle(
-            brush = Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent), center = center, radius = r),
-            radius = r,
-            center = center,
-        )
-    }
-
 /** A glow around a rectangular panel or button: a few faint, widening outlines. */
 @Composable
 fun Modifier.glowRect(color: Color, corner: Dp = 6.dp, spread: Dp = 10.dp, alpha: Float = 0.30f): Modifier =

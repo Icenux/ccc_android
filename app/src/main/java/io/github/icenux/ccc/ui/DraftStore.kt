@@ -17,6 +17,9 @@ class DraftStore {
         if (value.text.isEmpty()) drafts.remove(id) else drafts[id] = value
     }
 
+    /** Forget them all: another ccc is in use, whose conversations only share the numbers. */
+    fun clear() = drafts.clear()
+
     /** The draft of one conversation as a delegate: `var draft by drafts.of(id)`. */
     fun of(id: Int): ReadWriteProperty<Any?, TextFieldValue> = object : ReadWriteProperty<Any?, TextFieldValue> {
         override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = get(id)
