@@ -475,8 +475,9 @@ private fun AccountChoice(accounts: List<Account>, default: String, chosen: Stri
             fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             accounts.forEach { a ->
-                val name = a.name.ifEmpty { stringResource(R.string.account_inherited) } +
-                    (if (a.kind == "command") " (API)" else "") + (if (a.name == default && default.isNotEmpty()) " ★" else "")
+                val own = a.name.ifEmpty { stringResource(R.string.account_inherited) }
+                val name = (if (a.kind == "command") stringResource(R.string.account_api, own) else own) +
+                    (if (a.name == default && default.isNotEmpty()) " ★" else "")
                 FilterChip(
                     selected = a.name == (chosen ?: default),
                     onClick = { onPick(a.name) },
