@@ -101,7 +101,12 @@ class MoreModel(
 
     fun openAgents(id: Int) {
         _agents.value = AgentsState(id)
-        go { api -> _agents.update { it?.copy(templates = api.workflowTemplates()) } }
+        // Everywhere below: the call first, then update {} with its result. update {} runs its block again when the
+        // state changed meanwhile, and a request inside it was then sent twice (a note created twice: 409).
+        go { api ->
+            val templates = api.workflowTemplates()
+            _agents.update { if (it?.id == id) it.copy(templates = templates) else it }
+        }
         scope.launch { reloadAgents(id) }
     }
 
@@ -183,7 +188,13 @@ class MoreModel(
     }
 
     /** Open one note whole (the list has no text). */
-    fun openNote(path: String) = go { api -> _notes.update { it.copy(open = api.note(path, it.archived)) } }
+    fun openNote(path: String) {
+        val archived = _notes.value.archived
+        go { api ->
+            val note = api.note(path, archived)
+            _notes.update { if (it.archived == archived) it.copy(open = note) else it }
+        }
+    }
 
     /** Into the archive, or ([archived] false) back into the list; the note closes. */
     fun archiveNote(note: Note, archived: Boolean) = go { api ->
@@ -211,10 +222,12 @@ class MoreModel(
         scope.launch {
             val ok = run { api ->
                 if (note.isNew) {
-                    _notes.update { it.copy(open = api.createNote(note.path, content)) }
+                    val created = api.createNote(note.path, content)
+                    _notes.update { it.copy(open = created) }
                 } else {
                     try {
-                        _notes.update { it.copy(open = api.updateNote(note.path, content, note.version)) }
+                        val updated = api.updateNote(note.path, content, note.version)
+                        _notes.update { it.copy(open = updated) }
                     } catch (e: ApiException) {
                         if (e.code != 409) throw e
                         var number = 1
@@ -248,7 +261,10 @@ class MoreModel(
             return
         }
         scope.launch {
-            val ok = run { api -> _notes.update { it.copy(open = api.renameNote(note.path, to)) } }
+            val ok = run { api ->
+                val renamed = api.renameNote(note.path, to)
+                _notes.update { it.copy(open = renamed) }
+            }
             if (ok) loadNotes(_notes.value.query)
             then(ok)
         }
@@ -264,26 +280,37 @@ class MoreModel(
 
     /** What a new agent is offered, once; the list itself is loaded for the folder the screen shows. */
     fun openSubagents() {
-        if (_subagents.value.options == null) go { api -> _subagents.update { it.copy(options = api.subagentOptions()) } }
+        if (_subagents.value.options == null) go { api ->
+            val options = api.subagentOptions()
+            _subagents.update { it.copy(options = options) }
+        }
     }
 
     /** The agents for [path] (a folder; "" = only the user's). */
     fun loadSubagents(path: String) {
         _subagents.update { it.copy(path = path, agents = null) }
         go { api ->
-            val found = api.subagents(path)
-            _subagents.update { if (it.path == path) it.copy(agents = found) else it }
+            showSubagents(path, api.subagents(path))
         }
     }
 
     private fun reloadSubagents() {
         val path = _subagents.value.path
-        go { api -> _subagents.update { it.copy(agents = api.subagents(path)) } }
+        go { api -> showSubagents(path, api.subagents(path)) }
+    }
+
+    /** The list loaded for [path], unless another folder is shown by now. */
+    private fun showSubagents(path: String, found: List<Subagent>) {
+        _subagents.update { if (it.path == path) it.copy(agents = found) else it }
     }
 
     /** Open one agent for editing: the list has no prompts, so it is fetched whole. */
     fun editSubagent(agent: Subagent) {
-        go { api -> _subagents.update { it.copy(editing = api.subagent(agent.scope, agent.name, it.path)) } }
+        val path = _subagents.value.path
+        go { api ->
+            val whole = api.subagent(agent.scope, agent.name, path)
+            _subagents.update { if (it.path == path) it.copy(editing = whole) else it }
+        }
     }
 
     fun closeSubagent() = _subagents.update { it.copy(editing = null) }
@@ -295,7 +322,7 @@ class MoreModel(
             val ok = run { api ->
                 val made = api.createSubagent(agent, path)
                 if (made.newFolder) say(restartHint)
-                _subagents.update { it.copy(agents = api.subagents(path)) }
+                showSubagents(path, api.subagents(path))
             }
             then(ok)
         }
@@ -313,7 +340,7 @@ class MoreModel(
         val path = _subagents.value.path
         go { api ->
             api.deleteSubagent(agent.scope, agent.name, path)
-            _subagents.update { it.copy(agents = api.subagents(path)) }
+            showSubagents(path, api.subagents(path))
         }
     }
 
