@@ -8,8 +8,8 @@ import org.junit.Test
 class PairingTest {
     @Test
     fun `reads the address and the code of a ccc QR code`() {
-        val invite = Pairing.parse("ccc://pair?server=https%3A%2F%2Fxia.tail0ffcfb.ts.net%3A8737&code=AbC_-0123")
-        assertEquals(PairingInvite("https://xia.tail0ffcfb.ts.net:8737", "AbC_-0123"), invite)
+        val invite = Pairing.parse("ccc://pair?server=https%3A%2F%2Fgit.example.ts.net%3A8737&code=AbC_-0123")
+        assertEquals(PairingInvite("https://git.example.ts.net:8737", "AbC_-0123"), invite)
     }
 
     @Test
@@ -20,19 +20,19 @@ class PairingTest {
         assertNull(invite("https://good.example.com@evil.example.com"))
         assertNull(invite("ftp://x.ts.net"))
         assertEquals("http://100.64.0.7:8737", invite("http://100.64.0.7:8737")?.server)
-        assertEquals("https://xia.tail0ffcfb.ts.net:8737", invite("https://xia.tail0ffcfb.ts.net:8737")?.server)
+        assertEquals("https://git.example.ts.net:8737", invite("https://git.example.ts.net:8737")?.server)
         assertNull(invite("http://8.8.8.8:8737"))
-        assertNull(invite("https://xia.ts.net/somewhere/else"))
-        assertNull(invite("https://xia.ts.net/?next=evil"))
-        assertNull(invite("https://xia.ts.net/#evil"))
-        assertEquals("https://xia.ts.net/api/v1", invite("https://xia.ts.net/api/v1")?.server)
+        assertNull(invite("https://git.example.ts.net/somewhere/else"))
+        assertNull(invite("https://git.example.ts.net/?next=evil"))
+        assertNull(invite("https://git.example.ts.net/#evil"))
+        assertEquals("https://git.example.ts.net/api/v1", invite("https://git.example.ts.net/api/v1")?.server)
     }
 
     @Test
     fun `the origin shown is the one the app connects to, port included`() {
-        assertEquals("https://xia.ts.net:443", Pairing.origin("https://xia.ts.net"))
-        assertEquals("https://xia.ts.net:8737", Pairing.origin("https://xia.ts.net:8737/api/v1/"))
-        assertEquals("https://xia.ts.net:443", Pairing.origin("xia.ts.net"))
+        assertEquals("https://git.example.ts.net:443", Pairing.origin("https://git.example.ts.net"))
+        assertEquals("https://git.example.ts.net:8737", Pairing.origin("https://git.example.ts.net:8737/api/v1/"))
+        assertEquals("https://git.example.ts.net:443", Pairing.origin("git.example.ts.net"))
         assertEquals("http://100.64.0.7:8737", Pairing.origin("http://100.64.0.7:8737"))
         assertNull(Pairing.origin(""))
     }

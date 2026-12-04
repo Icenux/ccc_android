@@ -73,6 +73,14 @@ class Settings(context: Context) {
         get() = prefs.getStringSet(SHOWN, emptySet()).orEmpty().toSet()
         set(value) = prefs.edit().putStringSet(SHOWN, value).apply()
 
+    /**
+     * The ccc (its origin) the [shownAlerts] and the notifications in the shade came from: those of another
+     * one are taken away before watching starts (see WatchService), so none of them can be answered to the wrong ccc.
+     */
+    var alertsServer: String
+        get() = prefs.getString(ALERTS_SERVER, "").orEmpty()
+        set(value) = prefs.edit().putString(ALERTS_SERVER, value).apply()
+
     /** Use [server] with [token] from now on; it is kept in [servers] too (in the place of the same ccc). */
     fun save(server: String, token: String) {
         val list = Servers.put(servers, SavedServer(server.trim(), token.trim()))
@@ -108,6 +116,7 @@ class Settings(context: Context) {
         const val ALERT_KINDS = "alert_kinds"
         const val PERSISTENT = "persistent"
         const val SHOWN = "shown_alerts"
+        const val ALERTS_SERVER = "alerts_server"
         const val LIST_DETAILS = "list_details"
         const val LANGUAGE = "language"
         const val EFFECTS = "effects"
@@ -122,6 +131,5 @@ object ListDetail {
     const val GIT = "git"
     const val PATH = "path"
 
-    val ALL = listOf(PENDING, GIT, PATH)
     val DEFAULT: Set<String> = setOf(PENDING, GIT)
 }

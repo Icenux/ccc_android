@@ -4,10 +4,16 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +31,9 @@ class CccApiTest {
     private val seen = CopyOnWriteArrayList<Seen>()
     private val answers = mutableMapOf<String, Pair<Int, String>>()
 
+    /** Set: the events stream stays open after its first event (as ccc's does) until this is counted down. */
+    private var holdEvents: CountDownLatch? = null
+
     @Before
     fun start() {
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -33,7 +42,10 @@ class CccApiTest {
     }
 
     @After
-    fun stop() = server.stop(0)
+    fun stop() {
+        holdEvents?.countDown()
+        server.stop(0)
+    }
 
     private fun handle(exchange: HttpExchange) {
         val body = exchange.requestBody.readBytes().decodeToString()
@@ -45,6 +57,7 @@ class CccApiTest {
             exchange.responseBody.use {
                 it.write(": connected\n\nevent: changed\ndata: {\"conversations\": [3], \"removed\": [4]}\n\n".toByteArray())
                 it.flush()
+                holdEvents?.await(30, TimeUnit.SECONDS)
             }
             return
         }
@@ -289,7 +302,39 @@ class CccApiTest {
         } catch (e: ApiException) {
             assertEquals(401, e.code)
             assertEquals("Missing or wrong API token.", e.message)
+            assertTrue(e.fromCcc)
         }
+    }
+
+    @Test
+    fun `an answer that is not ccc's JSON is an error, not a crash`() = runBlocking {
+        val portal = "<html><body>Sign in to the network</body></html>"
+        answers["status"] = 200 to portal
+        answers["agents/prompt"] = 200 to portal
+        answers["conversations"] = 200 to """{"not": "a list"}"""
+        val calls: List<suspend () -> Any> = listOf(
+            { api().status() }, { api().subagentPrompt("Checks texts", "read", claude = false) }, { api().conversations() },
+        )
+        for (call in calls) {
+            try {
+                call()
+                fail("no error")
+            } catch (e: ApiException) {
+                assertEquals(200, e.code)
+                assertFalse(e.fromCcc)
+                assertNull(e.message)
+            }
+        }
+    }
+
+    @Test
+    fun `the terminal's history is asked for in the query`() = runBlocking {
+        answers["conversations/3/terminal"] = 200 to """{"screen": "$ ls"}"""
+
+        api().terminal(3)
+        api().terminal(3, history = 500)
+
+        assertEquals(listOf("/api/v1/conversations/3/terminal", "/api/v1/conversations/3/terminal?history=500"), seen.map { it.uri })
     }
 
     @Test
@@ -302,6 +347,7 @@ class CccApiTest {
             fail("no error")
         } catch (e: ApiException) {
             assertEquals(401, e.code)
+            assertFalse(e.fromCcc)
         }
         assertFalse(signedOut)
     }
@@ -317,6 +363,18 @@ class CccApiTest {
         val events = api().events().take(2).toList()
         assertEquals(ServerEvent.Connected, events[0])
         assertEquals(ServerEvent.Changed(Change(listOf(3), listOf(4))), events[1])
+    }
+
+    @Test
+    fun `the events stream lets go of its connection as soon as nobody listens`() = runBlocking {
+        holdEvents = CountDownLatch(1)
+        val changed = CompletableDeferred<Unit>()
+        val listening = launch { api().events().collect { if (it is ServerEvent.Changed) changed.complete(Unit) } }
+        withTimeout(10_000) { changed.await() }
+
+        // The reader waits for the next line of a stream that stays open: only closing the connection ends it
+        // (it used to stay, with its thread, for the 45 s of the read timeout).
+        withTimeout(5_000) { listening.cancelAndJoin() }
     }
 
     @Test
@@ -495,6 +553,18 @@ class CccApiTest {
         assertEquals("10:30", overviewTime("2026-11-09T10:30:00", today))
         assertEquals("08.11. 09:05", overviewTime("2026-11-08T09:05:00", today))
         assertEquals("–", overviewTime(null, today))
+        assertEquals("–", overviewTime("yesterday", today))
+    }
+
+    @Test
+    fun `a time with an offset, as ccc sends it, is shown in the phone's zone`() {
+        val today = java.time.LocalDate.of(2026, 11, 9)
+        val prague = java.time.ZoneId.of("Europe/Prague")
+        assertEquals("11:30", overviewTime("2026-11-09T10:30:00+00:00", today, prague))
+        assertEquals("11:30", overviewTime("2026-11-09T10:30:00.123456+00:00", today, prague))
+        assertEquals("10:30", overviewTime("2026-11-09T10:30:00Z", today, java.time.ZoneOffset.UTC))
+        assertEquals("08.11. 22:30", overviewTime("2026-11-09T00:30:00+02:00", today, java.time.ZoneOffset.UTC))
+        assertEquals("10:30", overviewTime("2026-11-09T10:30:00", today, prague))
     }
 
     @Test
