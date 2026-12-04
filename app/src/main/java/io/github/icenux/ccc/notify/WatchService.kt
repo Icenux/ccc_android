@@ -19,13 +19,15 @@ import androidx.core.graphics.drawable.toBitmap
 import io.github.icenux.ccc.MainActivity
 import io.github.icenux.ccc.R
 import io.github.icenux.ccc.data.Alert
+import io.github.icenux.ccc.data.AlertChanges
 import io.github.icenux.ccc.data.Alerts
 import io.github.icenux.ccc.data.ApiException
-import io.github.icenux.ccc.data.AlertKind
 import io.github.icenux.ccc.data.CccApi
-import io.github.icenux.ccc.data.ConversationStatus
-import io.github.icenux.ccc.data.TerminalPrompts
+import io.github.icenux.ccc.data.Pairing
 import io.github.icenux.ccc.data.Settings
+import io.github.icenux.ccc.data.Status
+import io.github.icenux.ccc.data.Usage
+import io.github.icenux.ccc.data.Waiting
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +45,9 @@ import kotlin.math.roundToInt
  * needs you into notifications: an approval (with Allow / Deny right in
  * it), an error, a usage limit, a finished reply. A foreground service —
  * the only way Android lets an app keep a connection; there's no push
- * server, everything stays on the tailnet.
+ * server, everything stays on the tailnet. A question Claude Code asks in
+ * its terminal is not among them: finding one means reading the terminal of
+ * every conversation at every event, so only the open app looks for it.
  */
 class WatchService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -87,13 +91,20 @@ class WatchService : Service() {
             stopSelf()
             return
         }
-        val api = CccApi(settings.server, settings.token)
+        val server = settings.server
+        val origin = Pairing.origin(server) ?: server.trim()
+        // What is in the shade and in shownAlerts came from another ccc (#80): none of it belongs to this one.
+        if (settings.alertsServer != origin) {
+            forgetAlerts(this)
+            settings.alertsServer = origin
+        }
+        val api = CccApi(server, settings.token)
         // The stream only tells about changes; an exhausted usage window or a lost event is caught by looking now and then.
         scope.launch {
             while (true) {
                 delay(RECHECK_MS)
                 try {
-                    check(api, settings)
+                    check(api, settings, origin)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -106,12 +117,14 @@ class WatchService : Service() {
             try {
                 api.events().collect {
                     wait = 2_000L
-                    check(api, settings)
+                    check(api, settings, origin)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is ApiException && e.code == 401) {
+                // Only ccc's own refusal means this phone was signed out; a 401 of a proxy or a captive portal
+                // in its place must not switch the notifications off for good (#37).
+                if (e is ApiException && e.code == 401 && e.fromCcc) {
                     settings.notifications = false
                     stopSelf()
                     return
@@ -124,51 +137,45 @@ class WatchService : Service() {
         }
     }
 
-    private suspend fun check(api: CccApi, settings: Settings) = checking.withLock {
+    /** What one look at ccc brought; the lasting notification shows the same, so it doesn't ask again. */
+    private class Looked(val usage: Usage?, val status: Status, val waiting: List<Waiting>)
+
+    /** [origin]: the ccc that [api] talks to, which the notifications' buttons carry (see ApprovalReceiver). */
+    private suspend fun check(api: CccApi, settings: Settings, origin: String) = checking.withLock {
         val kinds = settings.alertKinds
         // Usage is a nicety here: if it can't be read, the other alerts still go out.
         val usage = try { api.usage() } catch (e: ApiException) { null }
-        var changes = Alerts.changes(api.permissions(), api.waiting(), settings.shownAlerts, api.status().pendingUpdate, kinds, usage)
+        suspend fun look(): Pair<Looked, AlertChanges> {
+            val permissions = api.permissions()
+            val looked = Looked(usage, api.status(), api.waiting())
+            return looked to Alerts.changes(permissions, looked.waiting, settings.shownAlerts, looked.status.pendingUpdate, kinds, usage)
+        }
+        var (looked, changes) = look()
         if (changes.show.isNotEmpty()) {
             // A conversation open in the computer's TUI is marked seen within moments: look again before notifying,
             // so what you are looking at never reaches the phone (not even for a flash).
             delay(SETTLE_MS)
-            changes = Alerts.changes(api.permissions(), api.waiting(), settings.shownAlerts, api.status().pendingUpdate, kinds, usage)
+            look().let { looked = it.first; changes = it.second }
         }
         val manager = NotificationManagerCompat.from(this)
         changes.gone.forEach { manager.cancel(it, ALERT_ID) }
-        changes.show.forEach { post(this, it) }
+        changes.show.forEach { post(this, it, origin) }
         settings.shownAlerts = settings.shownAlerts - changes.gone + changes.show.map { it.key }
-        refreshWatching(api)
+        refreshWatching(api, looked)
     }
 
-    /** Questions Claude Code asks in the terminal of a running interactive conversation; ccc's own approvals don't cover them. */
-    private suspend fun questions(api: CccApi): List<Alert.Question> {
-        if (AlertKind.APPROVAL !in Settings(this).alertKinds) return emptyList()
-        val running = try {
-            api.conversations().filter { !it.archived && it.deliveryMode.let { m -> m == "interactive" || m == "remote_control" } }
-                .filter { it.state == ConversationStatus.RUNNING || it.state == ConversationStatus.IDLE }
-        } catch (e: IOException) {
-            return emptyList()
-        }
-        return running.mapNotNull { c ->
-            try {
-                TerminalPrompts.detect(api.terminal(c.id).screen)?.let { Alert.Question(c.id, c.name, it) }
-            } catch (e: IOException) {
-                null
-            }
-        }
-    }
-
-    /** The always-there notification: plain, or (as chosen) with the usage and the conversation counts. */
-    private suspend fun refreshWatching(api: CccApi? = null) {
+    /**
+     * The always-there notification: plain, or (as chosen) with the usage and the conversation counts —
+     * those of [looked] when a check has just read them, otherwise asked for here.
+     */
+    private suspend fun refreshWatching(api: CccApi? = null, looked: Looked? = null) {
         val settings = Settings(this)
         val stats = if (settings.persistent && settings.configured) {
             try {
                 val client = api ?: CccApi(settings.server, settings.token)
-                val usage = try { client.usage() } catch (e: ApiException) { null }
-                val status = client.status()
-                val needYou = client.waiting().size
+                val usage = if (looked != null) looked.usage else try { client.usage() } catch (e: ApiException) { null }
+                val status = looked?.status ?: client.status()
+                val needYou = (looked?.waiting ?: client.waiting()).size
                 val limit = listOfNotNull(
                     usage?.fiveHour?.let { getString(R.string.persistent_limit_5h, it.percent.roundToInt()) },
                     usage?.sevenDay?.let { getString(R.string.persistent_limit_7d, it.percent.roundToInt()) },
@@ -220,7 +227,18 @@ class WatchService : Service() {
         /** Another ccc is in use (#80): the watching of the one before stops, and starts again for this one. */
         fun restart(context: Context) {
             context.stopService(Intent(context, WatchService::class.java))
+            forgetAlerts(context)
             sync(context)
+        }
+
+        /**
+         * Takes every alert out of the shade and forgets which were shown: they are of the ccc used before. One
+         * left there offered Allow for a command of that ccc while the app already talked to another one.
+         */
+        fun forgetAlerts(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager?.activeNotifications?.filter { it.id == ALERT_ID }?.forEach { manager.cancel(it.tag, it.id) }
+            Settings(context).shownAlerts = emptySet()
         }
 
         /** Start or stop watching, as the setting says. */
@@ -281,7 +299,7 @@ class WatchService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
-        private fun post(context: Context, alert: Alert) {
+        private fun post(context: Context, alert: Alert, origin: String) {
             val builder = when (alert) {
                 is Alert.Approval -> {
                     val p = alert.permission
@@ -304,24 +322,13 @@ class WatchService : Service() {
                         listOf(R.string.allow to "allow", R.string.deny to "deny").forEach { (label, decision) ->
                             builder.addAction(
                                 NotificationCompat.Action.Builder(0, context.getString(label),
-                                    ApprovalReceiver.intent(context, p.id, decision, alert.key))
+                                    ApprovalReceiver.intent(context, p.id, decision, alert.key, origin))
                                     .build(),
                             )
                         }
                     }
                     builder
                 }
-                is Alert.Question -> NotificationCompat.Builder(context, CHANNEL_APPROVALS)
-                    .setContentTitle(context.getString(R.string.prompt_title_named, alert.name))
-                    .setContentText(alert.prompt.question.ifBlank { alert.prompt.options.first().label }.take(200))
-                    .setContentIntent(openApp(context, alert.conversationId))
-                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setPublicVersion(NotificationCompat.Builder(context, CHANNEL_APPROVALS)
-                        .setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle(context.getString(R.string.approval_waiting)).build())
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                    .setAutoCancel(true)
                 is Alert.Update -> NotificationCompat.Builder(context, CHANNEL_NEEDS_YOU)
                     .setContentTitle(context.getString(R.string.update_notification_title))
                     .setContentText(alert.version?.let { context.getString(R.string.update_available, it) } ?: context.getString(R.string.update_available_any))

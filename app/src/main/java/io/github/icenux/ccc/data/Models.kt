@@ -237,7 +237,6 @@ data class Message(
     val kind: String,
     val text: String,
     val time: String? = null,
-    @SerialName("tool_use_id") val toolUseId: String? = null,
     val detail: String? = null,
 )
 
