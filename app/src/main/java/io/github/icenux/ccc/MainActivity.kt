@@ -21,9 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -225,15 +223,8 @@ private fun App(model: AppViewModel) {
             }
             // Off the main thread (it copies the whole APK into the installer's session), and from the screen's
             // scope: this effect is cancelled at its first suspension, as said above.
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) { ApkInstaller.install(context, apk) }
-                } catch (e: java.io.IOException) {
-                    ApkInstaller.problem.value = context.getString(R.string.app_install_failed, e.message ?: e.javaClass.simpleName)
-                } catch (e: SecurityException) {
-                    ApkInstaller.problem.value = context.getString(R.string.app_install_failed, e.message ?: e.javaClass.simpleName)
-                }
-            }
+            // A failure is reported by the installer itself (ApkInstaller.problem).
+            scope.launch { ApkInstaller.installOffMain(context, apk) }
         }
     }
     // The system's "Install?" screen, opened from the app's own window (not from the receiver: MIUI blocks that).
