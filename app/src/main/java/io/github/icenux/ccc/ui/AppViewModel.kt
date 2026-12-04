@@ -912,6 +912,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun pullToRefresh() {
         viewModelScope.launch {
             _home.update { it.copy(refreshing = true) }
+            // What the tab shows besides the lists refresh() reads: without these a pull changed nothing there.
+            when (_home.value.tab) {
+                HomeTab.SESSIONS -> more.loadSessions()
+                HomeTab.TASKS -> more.loadRoutines()  // the queue itself is loaded by refresh()
+                else -> Unit
+            }
             refresh()
             _home.update { it.copy(refreshing = false) }
         }
