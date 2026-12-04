@@ -686,11 +686,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _search.value = SearchState()
         _devices.value = null
         _deviceHistory.value = emptyList()
+        forgetWritten()
         more.forgetServer()
         _screens.value = listOf(Screen.Conversations)
         restartEvents()
         viewModelScope.launch { refresh() }
         WatchService.restart(getApplication())
+    }
+
+    /**
+     * What was being written for the ccc before: drafts are kept by the conversation's number, and #3 there is
+     * another conversation than #3 here; the new conversation's lists and choices were that computer's.
+     */
+    private fun forgetWritten() {
+        drafts.clear()
+        _newConversation.value = NewConversationState()
     }
 
     /** Sign this phone's own (now replaced) device out with the token it had; a failure changes nothing. */
@@ -808,8 +818,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         reachability.reached()
         _home.value = HomeState()
         _conversation.value = null
+        _tasks.value = null
+        _overview.value = null
+        _subagents.value = null
+        _search.value = SearchState()
         _devices.value = null
         _deviceHistory.value = emptyList()
+        forgetWritten()
+        more.forgetServer()
         _screens.value = listOf(Screen.Setup)
         _notifications.value = false
         WatchService.sync(getApplication())
@@ -908,6 +924,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val g = async { client.promptPresets() }
                 Seven(a.await(), b.await(), c.await(), d.await(), e.await(), f.await(), g.await())
             }
+            // Another ccc is in use since this was asked (or none): its answer is not that one's list.
+            if (api !== client) return@guard
             _home.update {
                 it.copy(
                     status = status, conversations = conversations, permissions = permissions, archived = archived,
@@ -916,8 +934,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             reachability.reached()
             viewModelScope.launch {
-                val usage = runCatching { client.usage() }.getOrNull()
-                _home.update { it.copy(usage = usage) }
+                val usage = optional { client.usage() }
+                if (api === client) _home.update { it.copy(usage = usage) }
             }
             if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
         }
@@ -1184,6 +1202,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 queue.tasks.mapIndexed { i, task -> QueueEntry(c.id, c.name, task, i, c.paused || queue.paused) }
             }.sortedWith(compareBy({ it.task.notBefore != null }, { it.task.notBefore.orEmpty() }))
         }.getOrNull() ?: return
+        if (api !== client) return  // another ccc since: these are not its tasks
         _home.update { it.copy(queue = entries) }
     }
 
