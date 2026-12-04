@@ -3,11 +3,11 @@ package io.github.icenux.ccc.data
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -23,8 +23,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** An error answer of ccc's API; [message] is ccc's own text, in its language. */
-class ApiException(val code: Int, message: String) : IOException(message)
+/**
+ * An error answer of ccc's API; [message] is ccc's own text, in its language. [fromCcc] says that ccc itself
+ * answered (its JSON error): false for an answer of something standing in its place — a proxy, a captive portal,
+ * another web — whose 401 says nothing about this phone's token (#37), and for an answer that can't be read
+ * (then with no [message]: there is nothing of ccc's to show).
+ */
+class ApiException(val code: Int, message: String?, val fromCcc: Boolean = false) : IOException(message)
 
 /** ccc sends a keepalive every 15 s; the events stream silent for this long is dead. */
 private const val STREAM_SILENCE_SECONDS = 45L
@@ -292,7 +297,7 @@ class CccApi(
         val url = base.newBuilder().addPathSegment("agents").addPathSegment(scope).addPathSegment(name).apply {
             if (path.isNotEmpty()) addQueryParameter("path", path)
         }.build()
-        return Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept-Language", phoneLanguage())
+        return signed(url)
     }
 
     /** One agent with its prompt and the `version` a change has to send back. */
@@ -322,17 +327,12 @@ class CccApi(
      * The instructions of a new agent: an outline, or with [claude] written by Claude (which can take a minute, so
      * the wait is longer than for any other call).
      */
-    suspend fun subagentPrompt(description: String, access: String, claude: Boolean): SubagentPrompt = withContext(Dispatchers.IO) {
-        val long = client.newBuilder().readTimeout(150, TimeUnit.SECONDS).build()
-        val request = request("agents/prompt").post(
+    suspend fun subagentPrompt(description: String, access: String, claude: Boolean): SubagentPrompt = call(
+        request("agents/prompt").post(
             body("description" to JsonPrimitive(description), "access" to JsonPrimitive(access),
-                "claude" to JsonPrimitive(claude)).toRequestBody(JSON)).build()
-        long.newCall(request).execute().use { response ->
-            val text = response.body.string()
-            if (!response.isSuccessful) throw error(response.code, text)
-            json.decodeFromString<SubagentPrompt>(text)
-        }
-    }
+                "claude" to JsonPrimitive(claude)).toRequestBody(JSON)).build(),
+        client.newBuilder().readTimeout(150, TimeUnit.SECONDS).build(),
+    )
 
     suspend fun liveSessions(): List<LiveSession> = get("live-sessions")
 
@@ -370,15 +370,13 @@ class CccApi(
         post<Unit>("launch-presets/delete", body("name" to JsonPrimitive(name)))
     }
 
-    suspend fun saveLaunchPreset(choice: LaunchChoice) {
-        post<Unit>("launch-presets", json.encodeToString(LaunchChoice.serializer(), choice))
-    }
-
+    /** The conversation's terminal as it is on the screen; with [history] also that many lines scrolled away above it. */
     suspend fun terminal(id: Int, history: Int = 0): Terminal =
-        get("conversations/$id/terminal" + if (history > 0) "?history=$history" else "")
+        // A query of its own: glued to the path, its "?" was encoded (%3F) and ccc answered 404.
+        get("conversations/$id/terminal", if (history > 0) mapOf("history" to history.toString()) else emptyMap())
 
-    /** Text into the conversation's Claude Code as one paste (and Enter, unless [submit] is false). */
     /**
+     * Text into the conversation's Claude Code as one paste (and Enter, unless [submit] is false).
      * [now]: Claude Code's own "send now" (Ctrl+X Ctrl+S) instead of Enter — Claude looks at it at once, where Enter while it
      * works only queues it until the turn ends. An older ccc ignores it and presses Enter.
      */
@@ -418,23 +416,37 @@ class CccApi(
     suspend fun allowedFolders(): AllowedFolders = get("allowed-folders")
 
     /** The events stream: [ServerEvent.Connected] once open, then every change; ends when ccc closes it. */
-    fun events(): Flow<ServerEvent> = flow {
+    fun events(): Flow<ServerEvent> = channelFlow {
         val call = streamClient.newCall(request("events").get().build())
-        currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
-        call.execute().use { response ->
-            if (!response.isSuccessful) throw error(response.code, response.body.string())
-            emit(ServerEvent.Connected)
-            val source = response.body.source()
-            val parser = SseParser()
-            while (true) {
-                val line = source.readUtf8Line() ?: break
-                val event = parser.feed(line) ?: continue
-                if (event.event == "changed") {
-                    emit(ServerEvent.Changed(json.decodeFromString(Change.serializer(), event.data)))
+        // The reader blocks its thread in readUtf8Line(), where no cancellation reaches it: the one who stops
+        // collecting has to close the connection from outside (awaitClose below), or the connection and the
+        // thread stay until the read times out. A failure of the reader ends the flow with that error.
+        launch(Dispatchers.IO) {
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) throw error(response.code, response.body.string())
+                    send(ServerEvent.Connected)
+                    val source = response.body.source()
+                    val parser = SseParser()
+                    while (true) {
+                        ensureActive()
+                        val line = source.readUtf8Line() ?: break
+                        val event = parser.feed(line) ?: continue
+                        if (event.event == "changed") {
+                            send(ServerEvent.Changed(json.decodeFromString(Change.serializer(), event.data)))
+                        }
+                    }
                 }
+            } catch (e: IOException) {
+                // The connection closed under the reader because nobody listens any more: that is the end
+                // asked for, not an error of the stream (it would reach the one who cancelled as a failure).
+                ensureActive()
+                throw e
             }
+            close()
         }
-    }.flowOn(Dispatchers.IO)
+        awaitClose { call.cancel() }
+    }
 
     private suspend inline fun <reified T> get(path: String, query: Map<String, String> = emptyMap()): T =
         call(request(path, query).get().build())
@@ -442,20 +454,35 @@ class CccApi(
     private suspend inline fun <reified T> post(path: String, body: String): T =
         call(request(path).post(body.toRequestBody(JSON)).build())
 
-    private suspend inline fun <reified T> call(request: Request): T = withContext(Dispatchers.IO) {
-        client.newCall(request).execute().use { response ->
-            val body = response.body.string()
-            if (!response.isSuccessful) throw error(response.code, body)
-            if (T::class == Unit::class) Unit as T else json.decodeFromString<T>(body)
+    private suspend inline fun <reified T> call(request: Request, client: OkHttpClient = this.client): T =
+        withContext(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                val body = response.body.string()
+                if (!response.isSuccessful) throw error(response.code, body)
+                if (T::class == Unit::class) {
+                    Unit as T
+                } else {
+                    try {
+                        json.decodeFromString<T>(body)
+                    } catch (e: IllegalArgumentException) {
+                        // A 200 that isn't ccc's JSON (a captive portal, a proxy, another web at that address) is an
+                        // answer nobody can use, not a crash: callers catch IOException, a SerializationException isn't one.
+                        throw ApiException(response.code, null).apply { initCause(e) }
+                    }
+                }
+            }
         }
-    }
 
     private fun request(path: String, query: Map<String, String> = emptyMap()): Request.Builder {
         val url = base.newBuilder().addPathSegments(path).apply {
             query.forEach { (name, value) -> addQueryParameter(name, value) }
         }.build()
-        return Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept-Language", phoneLanguage())
+        return signed(url)
     }
+
+    /** A request to [url] with what every call but pairing carries: the token and the phone's language. */
+    private fun signed(url: HttpUrl): Request.Builder =
+        Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept-Language", phoneLanguage())
 
     /** The phone's language: ccc answers its texts (errors, labels, settings) in it, not in the computer's. */
     private fun phoneLanguage(): String = java.util.Locale.getDefault().toLanguageTag()
@@ -468,7 +495,7 @@ class CccApi(
         // Only ccc's own refusal (its JSON error) means the token was revoked; a 401 from a proxy or another
         // service answering instead of ccc (Tailscale off, a captive portal) must not forget the pairing (#37).
         if (code == 401 && token.isNotEmpty() && message != null) onUnauthorized()
-        return ApiException(code, message ?: "HTTP $code")
+        return ApiException(code, message ?: "HTTP $code", fromCcc = message != null)
     }
 
     @Serializable
