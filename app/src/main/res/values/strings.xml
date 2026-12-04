@@ -389,6 +389,8 @@
     <string name="notification_settings">Notification settings</string>
     <string name="export_save">Save to file</string>
     <string name="export_share">Share</string>
+    <string name="export_too_long">This conversation is too long to share as text. Save it to a file instead.</string>
+    <string name="export_share_failed">Sharing did not work. Save it to a file instead.</string>
     <string name="battery">Battery optimisation settings</string>
     <string name="watch_title">ccc is watching your conversations</string>
     <string name="watch_text">Approvals and conversations that need you come as notifications.</string>

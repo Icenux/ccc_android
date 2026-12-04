@@ -387,6 +387,8 @@
     <string name="notification_settings">Nastavení oznámení v systému</string>
     <string name="export_save">Uložit do souboru</string>
     <string name="export_share">Sdílet</string>
+    <string name="export_too_long">Konverzace je na sdílení jako text příliš dlouhá. Ulož ji do souboru.</string>
+    <string name="export_share_failed">Sdílení se nepovedlo. Ulož ji do souboru.</string>
     <string name="battery">Nastavení optimalizace baterie</string>
     <string name="watch_title">ccc hlídá tvé konverzace</string>
     <string name="watch_text">Schválení a konverzace, které tě potřebují, přijdou jako oznámení.</string>
