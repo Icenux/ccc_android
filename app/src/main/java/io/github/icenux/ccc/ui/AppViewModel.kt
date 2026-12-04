@@ -553,6 +553,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _screens.value = listOf(Screen.Conversations)
         _conversation.value = null
         more.closeTerminal()
+        more.closeAgents()
         showTab(tab)
     }
 
@@ -561,6 +562,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _screens.value = listOf(Screen.Conversations)
         _conversation.value = null
         more.closeTerminal()
+        more.closeAgents()
         open(screen)
     }
 
@@ -568,6 +570,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun openFromNotification(id: Int) {
         if (api == null) return
         _screens.value = listOf(Screen.Conversations)
+        // Whatever was open is left: its terminal is not read on, its agents are not reloaded with every event.
+        more.closeTerminal()
+        more.closeAgents()
         open(Screen.Conversation(id))
     }
 
@@ -575,6 +580,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _screens.update { if (it.size > 1) it.dropLast(1) else it }
         val current = _screens.value.last()
         if (_screens.value.none { it is Screen.Terminal }) more.closeTerminal()
+        // The agents screen left: its conversation's reviews, goals and workflows are no longer reloaded with every event.
+        if (_screens.value.none { it is Screen.Agents }) more.closeAgents()
+        // Back on the agents of another conversation than the one loaded last.
+        else if (current is Screen.Agents && more.agents.value?.id != current.id) more.openAgents(current.id)
         _conversation.update { state -> state?.takeIf { current is Screen.Conversation && current.id == it.id } }
         if (current is Screen.Conversation && _conversation.value == null) openConversation(current.id)
         // Back on another conversation's overview than the one loaded last (one opened from its chat, say).
@@ -1094,8 +1103,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val account = state.detail?.account
         _conversation.update { if (it?.id == state.id) it.copy(peek = UsagePeek()) else it }
         viewModelScope.launch {
-            val usage = async { runCatching { client.usage(account) }.getOrNull() }
-            val accounts = async { runCatching { client.accounts() }.getOrNull() }
+            val usage = async { optional { client.usage(account) } }
+            val accounts = async { optional { client.accounts() } }
             val connected = accounts.await()?.accounts?.firstOrNull { it.name == (account ?: accounts.await()?.default) }?.statusline
             val loaded = UsagePeek(loading = false, usage = usage.await(), statusline = connected)
             _conversation.update { if (it?.id == state.id) it.copy(peek = loaded) else it }
@@ -1154,7 +1163,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val options = client.launchOptions()
                 val projects = client.projects()
                 val presets = client.launchPresets()
-                val plugins = runCatching { client.plugins() }.getOrDefault(io.github.icenux.ccc.data.Plugins())
+                val plugins = optional { client.plugins() } ?: io.github.icenux.ccc.data.Plugins()
                 val accounts = optional { client.accounts() }
                 val allowed = optional { client.allowedFolders() }
                 _newConversation.update {
@@ -1197,13 +1206,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun loadQueue() {
         val client = api ?: return
         val waiting = _home.value.conversations.filter { it.pending > 0 }
-        val entries = runCatching {
+        val entries = optional {
             coroutineScope {
-                waiting.map { c -> async { runCatching { c to client.tasks(c.id) }.getOrNull() } }.awaitAll()
+                waiting.map { c -> async { optional { c to client.tasks(c.id) } } }.awaitAll()
             }.filterNotNull().flatMap { (c, queue) ->
                 queue.tasks.mapIndexed { i, task -> QueueEntry(c.id, c.name, task, i, c.paused || queue.paused) }
             }.sortedWith(compareBy({ it.task.notBefore != null }, { it.task.notBefore.orEmpty() }))
-        }.getOrNull() ?: return
+        } ?: return
         if (api !== client) return  // another ccc since: these are not its tasks
         _home.update { it.copy(queue = entries) }
     }
@@ -1331,7 +1340,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         mentioning = viewModelScope.launch {
             delay(200)
-            val files = runCatching { client.files(state.id, query) }.getOrDefault(emptyList())
+            val files = optional { client.files(state.id, query) } ?: emptyList()
             _conversation.update { if (it?.id == state.id) it.copy(mentions = files) else it }
         }
     }
@@ -1342,11 +1351,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val client = api ?: return
         // Not through guard {}: an older ccc has no overview, which is no error to show, the screen just
         // keeps what the list knows.
-        runCatching { client.subagentRuns(id) }
-            .onSuccess { runs -> _overview.update { if (it?.id == id) it.copy(subagents = runs) else it } }
-        runCatching { client.overview(id) }
-            .onSuccess { overview -> _overview.update { if (it?.id == id) it.copy(overview = overview, failed = false) else it } }
-            .onFailure { _overview.update { state -> if (state?.id == id && state.overview == null) state.copy(failed = true) else state } }
+        optional { client.subagentRuns(id) }
+            ?.let { runs -> _overview.update { if (it?.id == id) it.copy(subagents = runs) else it } }
+        val overview = optional { client.overview(id) }
+        if (overview != null) _overview.update { if (it?.id == id) it.copy(overview = overview, failed = false) else it }
+        else _overview.update { state -> if (state?.id == id && state.overview == null) state.copy(failed = true) else state }
     }
 
     // --- the subagents (ccc #286) ----------------------------------------------------------------------
@@ -1357,7 +1366,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         subagentsPoll?.cancel()
         subagentsPoll = viewModelScope.launch {
             while (true) {
-                reloadSubagents()
+                if (foreground) reloadSubagents()  // not behind: nobody sees it, and the phone would keep asking
                 delay(SUBAGENTS_POLL_MS)
                 if (_screens.value.lastOrNull().let { it !is Screen.ConversationDetail && it !is Screen.SubagentRunDetail }) break
             }
@@ -1367,12 +1376,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun reloadSubagents() {
         val client = api ?: return
         val state = _subagents.value ?: return
-        runCatching { client.subagentRuns(state.id) }
-            .onSuccess { runs -> _subagents.update { if (it?.id == state.id) it.copy(runs = runs, failed = false) else it } }
-            .onFailure { _subagents.update { s -> if (s?.id == state.id && s.runs == null) s.copy(failed = true) else s } }
+        // optional {}, not runCatching: that one also catches the cancelling of this very poll, which then went on.
+        val runs = optional { client.subagentRuns(state.id) }
+        if (runs != null) _subagents.update { if (it?.id == state.id) it.copy(runs = runs, failed = false) else it }
+        else _subagents.update { s -> if (s?.id == state.id && s.runs == null) s.copy(failed = true) else s }
         if (state.runId.isNotEmpty()) {
-            runCatching { client.subagentRun(state.id, state.runId) }
-                .onSuccess { run -> _subagents.update { if (it?.id == state.id && it.runId == state.runId) it.copy(run = run) else it } }
+            optional { client.subagentRun(state.id, state.runId) }
+                ?.let { run -> _subagents.update { if (it?.id == state.id && it.runId == state.runId) it.copy(run = run) else it } }
         }
     }
 
