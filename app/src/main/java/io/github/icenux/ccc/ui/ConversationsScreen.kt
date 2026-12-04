@@ -122,8 +122,8 @@ class ConversationsActions(
     val deleteGroup: (String) -> Unit,
     val routines: () -> Unit,
     val analytics: () -> Unit,
-    /** A prompt for the live session (id, text). */
-    val promptSession: (String, String) -> Unit = { _, _ -> },
+    /** A prompt for the live session (id, text); the callback says whether ccc took it. */
+    val promptSession: (String, String, (Boolean) -> Unit) -> Unit = { _, _, _ -> },
     val applyUpdate: () -> Unit = {},
     val restartCcc: () -> Unit = {},
     /** The long-press menu of a card: archive (true) or restore (false), delete. */
@@ -134,8 +134,8 @@ class ConversationsActions(
     val openQueue: (Int) -> Unit = {},
     /** A waiting task: its conversation's queue. */
     val openTasks: (Int) -> Unit = {},
-    /** A new task for a conversation (id, text, when). */
-    val addTask: (Int, String, String) -> Unit = { _, _, _ -> },
+    /** A new task for a conversation (id, text, when); the callback says whether ccc took it. */
+    val addTask: (Int, String, String, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
     /** A routine's switch in the Tasks & Routines tab (id, on). */
     val enableRoutine: (Int, Boolean) -> Unit = { _, _ -> },
 )

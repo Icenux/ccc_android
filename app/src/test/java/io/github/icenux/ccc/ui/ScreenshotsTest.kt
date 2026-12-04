@@ -229,7 +229,7 @@ open class ScreenshotsTest {
 
     @Test
     fun routines() = shot("routines", "Nightly") {
-        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, {}, {}, { _, _ -> }, {}))
+        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, { _, _ -> }, {}, { _, _ -> }, {}))
     }
 
     @Test
@@ -478,7 +478,7 @@ open class ScreenshotsTest {
 
     @Test
     fun routine_delete() = shot("routine_delete", "Nightly", dialog = true) {
-        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, {}, {}, { _, _ -> }, {}))
+        RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, { _, _ -> }, {}, { _, _ -> }, {}))
     }
 
     @Test
@@ -488,7 +488,7 @@ open class ScreenshotsTest {
 
     @Test
     fun terminal() = shot("terminal", "Welcome") {
-        TerminalScreen(terminalState, "web", SnackbarHostState(), TerminalActions({}, { _, _ -> }, {}, {}))
+        TerminalScreen(terminalState, "web", SnackbarHostState(), TerminalActions({}, { _, _, _ -> }, {}, {}))
     }
 
     private fun shot(name: String, expect: String, scrollTo: Int? = null, dialog: Boolean = false, act: (() -> Unit)? = null, content: @Composable () -> Unit) {
@@ -553,7 +553,7 @@ open class ScreenshotsTest {
                 100, 30, 3, 9,
             ),
         )
-        val agentsActions = AgentsActions({}, { _, _, _ -> }, {}, {}, { _, _, _ -> }, {}, { _, _, _, _ -> }, { _, _ -> }, {})
+        val agentsActions = AgentsActions({}, { _, _, _, _ -> }, {}, {}, { _, _, _, _ -> }, {}, { _, _, _, _, _ -> }, { _, _, _ -> }, {})
 
         val agentsState = AgentsState(
             1,
@@ -657,7 +657,7 @@ open class ScreenshotsTest {
             sendChoices = listOf(Choice("", "Only save to the folder")), telegram = TelegramState(true, "123456789", true),
             launchPresets = listOf("Quick fix", "Review"),
         )
-        val tasksActions = TasksActions({ _, _ -> }, { _, _, _ -> }, {}, { _, _ -> }, {}, {})
+        val tasksActions = TasksActions({ _, _, _ -> }, { _, _, _, _ -> }, {}, { _, _ -> }, {}, {})
         val detailActions = DetailActions({}, {}, {}, {}, { _, _, _ -> }, tasksActions)
 
         val tasksState = TasksState(1, Tasks(paused = false, autoContinue = true, tasks = listOf(

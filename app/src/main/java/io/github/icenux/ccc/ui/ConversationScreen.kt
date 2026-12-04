@@ -116,6 +116,7 @@ private const val PREVIEW_LINES = 3
 /** What a conversation can do, besides showing [ConversationState]. */
 class ConversationActions(
     val back: () -> Unit,
+    /** The callback is called once the message was sent (not when sending failed). */
     val send: (String, () -> Unit) -> Unit,
     /** The text to show when ccc had nothing to retry. */
     val retry: (String) -> Unit,
@@ -154,6 +155,13 @@ fun ConversationScreen(
 ) {
     val detail = state.detail
     var draft by drafts.of(state.id)
+    // Sending takes a moment, in which the person may write on: the draft is emptied when the message is sent only if
+    // it still is that message (what was typed meanwhile stays).
+    val send = { now: Boolean ->
+        val sent = draft.text
+        val post = if (now) actions.sendNow else actions.send
+        post(sent) { if (draft.text == sent) draft = TextFieldValue("") }
+    }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     // A "send at once" preset is only sent after this confirmation (a stray tap must not send).
@@ -316,7 +324,7 @@ fun ConversationScreen(
                     // wait) with nothing queued yet: a bolt, its meaning is the description read by accessibility.
                     val sendNowLabel = stringResource(R.string.send_immediately)
                     IconButton(
-                        onClick = { actions.sendNow(draft.text) { draft = TextFieldValue("") } },
+                        onClick = { send(true) },
                         modifier = Modifier.align(Alignment.End).semantics { contentDescription = sendNowLabel },
                     ) { Icon(HudIcons.Bolt, sendNowLabel, tint = CccColors.Amber) }
                 }
@@ -327,7 +335,7 @@ fun ConversationScreen(
                         // With "Enter sends": the keyboard's Enter key becomes Send; Shift+Enter (hardware) still starts a new line.
                         keyboardOptions = if (enterSends) SentenceKeyboard.copy(imeAction = ImeAction.Send) else SentenceKeyboard,
                         keyboardActions = KeyboardActions(onSend = {
-                            if (sendable) actions.send(draft.text) { draft = TextFieldValue("") }
+                            if (sendable) send(false)
                         }),
                         onValueChange = {
                             draft = it
@@ -336,7 +344,7 @@ fun ConversationScreen(
                         placeholder = { Text(stringResource(R.string.message_hint), color = CccColors.Faint) },
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp, max = 160.dp).onPreviewKeyEvent { event ->
                             if (enterSends && event.key == Key.Enter && !event.isShiftPressed) {
-                                if (event.type == KeyEventType.KeyDown && sendable) actions.send(draft.text) { draft = TextFieldValue("") }
+                                if (event.type == KeyEventType.KeyDown && sendable) send(false)
                                 true
                             } else false
                         },
@@ -355,7 +363,7 @@ fun ConversationScreen(
                             .then(if (canSend) Modifier.glowRect(CccColors.Cyan, corner = 6.dp, spread = 8.dp, alpha = 0.4f) else Modifier)
                             .clip(sendShape)
                             .background(if (canSend) CccColors.Cyan else CccColors.SurfaceHigh, sendShape)
-                            .clickable(enabled = canSend) { actions.send(draft.text) { draft = TextFieldValue("") } },
+                            .clickable(enabled = canSend) { send(false) },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (state.sending) CircularProgressIndicator(Modifier.size(22.dp), color = CccColors.Cyan, strokeWidth = 2.dp)

@@ -89,7 +89,8 @@ private fun tokens(n: Long): String = "%,d".format(n)
 /** What the routines screen can do. */
 class RoutinesActions(
     val back: () -> Unit,
-    val save: (Routine) -> Unit,
+    /** The callback says whether ccc took it: the dialog closes only then. */
+    val save: (Routine, (Boolean) -> Unit) -> Unit,
     val delete: (Int) -> Unit,
     val enable: (Int, Boolean) -> Unit,
     val run: (Int) -> Unit,
@@ -157,10 +158,7 @@ fun RoutinesScreen(state: Routines?, conversations: List<Conversation>, snackbar
         )
     }
     editing?.let { routine ->
-        RoutineDialog(routine, state, conversations, onClose = { editing = null }) {
-            actions.save(it)
-            editing = null
-        }
+        RoutineDialog(routine, state, conversations, onClose = { editing = null }, onSave = actions.save)
     }
 }
 
@@ -170,8 +168,10 @@ private fun RoutineDialog(
     state: Routines?,
     conversations: List<Conversation>,
     onClose: () -> Unit,
-    onSave: (Routine) -> Unit,
+    onSave: (Routine, (Boolean) -> Unit) -> Unit,
 ) {
+    // It closes once ccc took the routine: refused (a time it cannot read, say), it stays open with what was typed.
+    var saving by remember { mutableStateOf(false) }
     var conversation by rememberSaveable { mutableStateOf(routine.conversationId.toString()) }
     var name by rememberSaveable { mutableStateOf(routine.name) }
     var prompt by rememberSaveable { mutableStateOf(routine.prompt) }
@@ -197,8 +197,14 @@ private fun RoutineDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(routine.copy(conversationId = conversation.toIntOrNull() ?: 0, name = name, prompt = prompt, kind = kind, value = value, fresh = fresh)) },
-                enabled = prompt.isNotBlank() && conversation.isNotEmpty(),
+                onClick = {
+                    saving = true
+                    onSave(routine.copy(conversationId = conversation.toIntOrNull() ?: 0, name = name, prompt = prompt, kind = kind, value = value, fresh = fresh)) { ok ->
+                        saving = false
+                        if (ok) onClose()
+                    }
+                },
+                enabled = prompt.isNotBlank() && conversation.isNotEmpty() && !saving,
             ) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
@@ -211,7 +217,8 @@ private fun RoutineDialog(
 @Composable
 fun LiveSessionsList(
     sessions: List<LiveSession>?,
-    onPrompt: (String, String) -> Unit,
+    /** The session's id and the prompt; the callback says whether ccc took it (the window closes only then). */
+    onPrompt: (String, String, (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var target by remember { mutableStateOf<LiveSession?>(null) }
@@ -236,13 +243,21 @@ fun LiveSessionsList(
     }
     target?.let { session ->
         var prompt by rememberSaveable { mutableStateOf("") }
+        var sending by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { target = null },
             title = { Text(session.name) },
             text = { OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), minLines = 4, keyboardOptions = SentenceKeyboard,
                 placeholder = { Text(stringResource(R.string.message_hint)) }) },
             confirmButton = {
-                TextButton(onClick = { onPrompt(session.sessionId, prompt); target = null }, enabled = prompt.isNotBlank()) {
+                TextButton(
+                    onClick = {
+                        sending = true
+                        // Still this session's window: an answer that comes late must not close another one's.
+                        onPrompt(session.sessionId, prompt) { ok -> sending = false; if (ok && target?.sessionId == session.sessionId) target = null }
+                    },
+                    enabled = prompt.isNotBlank() && !sending,
+                ) {
                     Text(stringResource(R.string.send))
                 }
             },

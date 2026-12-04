@@ -342,7 +342,7 @@ private fun App(model: AppViewModel) {
                 routines = { model.open(Screen.Routines) },
                 enableRoutine = model.more::enableRoutine,
                 analytics = { model.open(Screen.Analytics) },
-                promptSession = { id, prompt -> model.more.promptSession(id, prompt, context.getString(R.string.prompt_queued)) },
+                promptSession = { id, prompt, then -> model.more.promptSession(id, prompt, context.getString(R.string.prompt_queued), then) },
                 applyUpdate = model::applyUpdate,
                 restartCcc = model::restartCcc,
                 archive = model::archive,

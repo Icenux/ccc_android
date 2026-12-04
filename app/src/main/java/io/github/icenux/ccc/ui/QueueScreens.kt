@@ -78,8 +78,9 @@ internal fun Bar(title: String, subtitle: String?, onBack: () -> Unit, actions: 
 
 /** What the task queue page can do. */
 class TasksActions(
-    val add: (String, String) -> Unit,
-    val edit: (Int, String, String) -> Unit,
+    /** A new task (text, when); the callback says whether ccc took it — the dialog closes only then. */
+    val add: (String, String, (Boolean) -> Unit) -> Unit,
+    val edit: (Int, String, String, (Boolean) -> Unit) -> Unit,
     val remove: (Int) -> Unit,
     val move: (Int, Int) -> Unit,
     val paused: (Boolean) -> Unit,
@@ -127,16 +128,10 @@ fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifie
         }
     }
     editing?.let { task ->
-        TaskDialog(task, onClose = { editing = null }) { text, whenText ->
-            actions.edit(task.id, text, whenText)
-            editing = null
-        }
+        TaskDialog(task, onClose = { editing = null }) { text, whenText, done -> actions.edit(task.id, text, whenText, done) }
     }
     if (adding) {
-        TaskDialog(null, onClose = { adding = false }) { text, whenText ->
-            actions.add(text, whenText)
-            adding = false
-        }
+        TaskDialog(null, onClose = { adding = false }, onSave = actions.add)
     }
 }
 
@@ -185,9 +180,13 @@ private fun TaskCard(position: Int, task: Task, last: Boolean, actions: TasksAct
     }
 }
 
-/** A task's text and when it may start (empty: as soon as possible; HH:MM, YYYY-MM-DD HH:MM, reset). */
+/**
+ * A task's text and when it may start (empty: as soon as possible; HH:MM, YYYY-MM-DD HH:MM, reset). It closes once
+ * ccc took it: refused (a time it cannot read, say), it stays open with what was typed.
+ */
 @Composable
-private fun TaskDialog(task: Task?, onClose: () -> Unit = {}, onSave: (String, String) -> Unit) {
+private fun TaskDialog(task: Task?, onClose: () -> Unit = {}, onSave: (String, String, (Boolean) -> Unit) -> Unit) {
+    var saving by remember { mutableStateOf(false) }
     var text by rememberSaveable(task?.id) { mutableStateOf(task?.text.orEmpty()) }
     var whenText by rememberSaveable(task?.id) {
         mutableStateOf(task?.notBefore?.take(16)?.replace('T', ' ').orEmpty())
@@ -210,7 +209,13 @@ private fun TaskDialog(task: Task?, onClose: () -> Unit = {}, onSave: (String, S
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(text.trim(), whenText.trim()) }, enabled = text.isNotBlank()) {
+            TextButton(
+                onClick = {
+                    saving = true
+                    onSave(text.trim(), whenText.trim()) { ok -> saving = false; if (ok) onClose() }
+                },
+                enabled = text.isNotBlank() && !saving,
+            ) {
                 Text(stringResource(R.string.save))
             }
         },

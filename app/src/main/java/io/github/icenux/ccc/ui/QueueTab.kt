@@ -213,7 +213,9 @@ private fun TaskEntry(entry: QueueEntry, number: Int, next: Boolean, modifier: M
 
 /** A task from the Tasks tab: for which conversation, what, and when it may start (empty: as soon as possible). */
 @Composable
-internal fun NewTaskDialog(conversations: List<Conversation>, onClose: () -> Unit, onAdd: (Int, String, String) -> Unit) {
+internal fun NewTaskDialog(conversations: List<Conversation>, onClose: () -> Unit, onAdd: (Int, String, String, (Boolean) -> Unit) -> Unit) {
+    // It closes once ccc took the task: refused, it stays open with what was typed.
+    var saving by remember { mutableStateOf(false) }
     var id by rememberSaveable { mutableIntStateOf(conversations.firstOrNull()?.id ?: -1) }
     var text by rememberSaveable { mutableStateOf("") }
     var whenText by rememberSaveable { mutableStateOf("") }
@@ -235,7 +237,13 @@ internal fun NewTaskDialog(conversations: List<Conversation>, onClose: () -> Uni
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAdd(id, text.trim(), whenText.trim()); onClose() }, enabled = text.isNotBlank() && id >= 0) {
+            TextButton(
+                onClick = {
+                    saving = true
+                    onAdd(id, text.trim(), whenText.trim()) { ok -> saving = false; if (ok) onClose() }
+                },
+                enabled = text.isNotBlank() && id >= 0 && !saving,
+            ) {
                 Text(stringResource(R.string.save))
             }
         },

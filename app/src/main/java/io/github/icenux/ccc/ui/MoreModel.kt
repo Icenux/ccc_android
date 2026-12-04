@@ -127,29 +127,33 @@ class MoreModel(
         }
     }
 
-    private fun agentAction(block: suspend (CccApi, Int) -> Unit) {
-        val id = _agents.value?.id ?: return
-        go { api ->
-            block(api, id)
-            reloadAgents(id)
+    /** [then] hears whether ccc took it: what was typed for it is kept until then. */
+    private fun agentAction(then: (Boolean) -> Unit = {}, block: suspend (CccApi, Int) -> Unit) {
+        val id = _agents.value?.id ?: return then(false)
+        scope.launch {
+            val ok = run { api -> block(api, id) }
+            then(ok)
+            if (ok) reloadAgents(id)
         }
     }
 
-    fun requestReview(instructions: String, untilPass: Boolean, rounds: Int?) =
-        agentAction { api, id -> api.requestReview(id, instructions, untilPass, rounds) }
+    fun requestReview(instructions: String, untilPass: Boolean, rounds: Int?, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.requestReview(id, instructions, untilPass, rounds) }
 
     fun stopReview() = agentAction { api, id -> api.stopReview(id) }
 
     fun applyReview(reviewId: Int) = agentAction { api, _ -> api.applyReview(reviewId) }
 
-    fun startGoal(goal: String, check: String, rounds: Int?) = agentAction { api, id -> api.startGoal(id, goal, check, rounds) }
+    fun startGoal(goal: String, check: String, rounds: Int?, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.startGoal(id, goal, check, rounds) }
 
     fun stopGoal() = agentAction { api, id -> api.stopGoal(id) }
 
-    fun startWorkflow(template: String, task: String, check: String, rounds: Int?) =
-        agentAction { api, id -> api.startWorkflow(id, template, task, check, rounds) }
+    fun startWorkflow(template: String, task: String, check: String, rounds: Int?, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.startWorkflow(id, template, task, check, rounds) }
 
-    fun answerWorkflow(approve: Boolean, note: String) = agentAction { api, id -> api.answerWorkflow(id, approve, note) }
+    fun answerWorkflow(approve: Boolean, note: String, then: (Boolean) -> Unit = {}) =
+        agentAction(then) { api, id -> api.answerWorkflow(id, approve, note) }
 
     fun stopWorkflow() = agentAction { api, id -> api.stopWorkflow(id) }
 
@@ -157,8 +161,11 @@ class MoreModel(
 
     fun loadRoutines() = go { api -> _routines.value = api.routines() }
 
-    fun saveRoutine(routine: Routine) = go { api ->
-        _routines.value = if (routine.id == 0) api.addRoutine(routine) else api.editRoutine(routine)
+    /** [then] hears whether ccc took it (the dialog stays open with what was typed when it did not). */
+    fun saveRoutine(routine: Routine, then: (Boolean) -> Unit = {}) {
+        scope.launch {
+            then(run { api -> _routines.value = if (routine.id == 0) api.addRoutine(routine) else api.editRoutine(routine) })
+        }
     }
 
     fun deleteRoutine(id: Int) = go { api -> _routines.value = api.deleteRoutine(id) }
@@ -357,9 +364,14 @@ class MoreModel(
 
     fun loadSessions() = go { api -> _sessions.value = api.liveSessions() }
 
-    fun promptSession(sessionId: String, prompt: String, done: String) = go { api ->
-        api.promptLiveSession(sessionId, prompt)
-        say(done)
+    /** [then] hears whether ccc took the prompt (what was typed is kept when it did not). */
+    fun promptSession(sessionId: String, prompt: String, done: String, then: (Boolean) -> Unit = {}) {
+        scope.launch {
+            then(run { api ->
+                api.promptLiveSession(sessionId, prompt)
+                say(done)
+            })
+        }
     }
 
     // --- analytics -------------------------------------------------------------------------------
@@ -412,16 +424,22 @@ class MoreModel(
         _terminal.value = null
     }
 
-    private fun terminalInput(block: suspend (CccApi, Int) -> io.github.icenux.ccc.data.Terminal) {
-        val id = _terminal.value?.id ?: return
-        go { api ->
-            val shown = block(api, id)
-            _terminal.update { if (it?.id == id) it.copy(terminal = shown.copy(history = it.terminal?.history.orEmpty()), error = null) else it }
+    private fun terminalInput(then: (Boolean) -> Unit = {}, block: suspend (CccApi, Int) -> io.github.icenux.ccc.data.Terminal) {
+        val id = _terminal.value?.id ?: return then(false)
+        scope.launch {
+            then(run { api ->
+                val shown = block(api, id)
+                _terminal.update { if (it?.id == id) it.copy(terminal = shown.copy(history = it.terminal?.history.orEmpty()), error = null) else it }
+            })
         }
     }
 
-    /** Sent from the terminal: at once (Claude Code's "send now"), never waiting for the turn — the bolt. */
-    fun terminalPaste(text: String, submit: Boolean) = terminalInput { api, id -> api.terminalPaste(id, text, submit, now = submit) }
+    /**
+     * Sent from the terminal: at once (Claude Code's "send now"), never waiting for the turn — the bolt.
+     * [then] hears whether it got there (the draft is kept when it did not).
+     */
+    fun terminalPaste(text: String, submit: Boolean, then: (Boolean) -> Unit = {}) =
+        terminalInput(then) { api, id -> api.terminalPaste(id, text, submit, now = submit) }
 
     fun terminalKeys(keys: List<String>) = terminalInput { api, id -> api.terminalKeys(id, keys) }
 

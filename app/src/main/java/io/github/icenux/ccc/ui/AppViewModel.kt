@@ -1207,10 +1207,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** A new task for [id] from the Tasks tab. */
-    fun addTaskTo(id: Int, text: String, whenText: String) = action { client ->
-        client.addTask(id, text, whenText)
-        refresh()
-        loadQueue()
+    fun addTaskTo(id: Int, text: String, whenText: String, then: (Boolean) -> Unit = {}) {
+        val client = api ?: return then(false)
+        viewModelScope.launch {
+            val added = guard { client.addTask(id, text, whenText) }
+            then(added)  // the dialog closes only now: refused, it keeps what was typed
+            if (added) {
+                refresh()
+                loadQueue()
+            }
+        }
     }
 
     fun setFilter(text: String) {
@@ -1378,17 +1384,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun taskAction(block: suspend (CccApi, Int) -> Unit) {
-        val id = _tasks.value?.id ?: return
-        action { client ->
-            block(client, id)
-            reloadTasks(id)
+    /** [then] hears whether ccc took it: a dialog closes only then (refused, it keeps what was typed). */
+    private fun taskAction(then: (Boolean) -> Unit = {}, block: suspend (CccApi, Int) -> Unit) {
+        val id = _tasks.value?.id ?: return then(false)
+        val client = api ?: return then(false)
+        viewModelScope.launch {
+            val ok = guard { block(client, id) }
+            then(ok)
+            if (ok) reloadTasks(id)
         }
     }
 
-    fun addTask(text: String, whenText: String) = taskAction { client, id -> client.addTask(id, text, whenText) }
+    fun addTask(text: String, whenText: String, then: (Boolean) -> Unit = {}) =
+        taskAction(then) { client, id -> client.addTask(id, text, whenText) }
 
-    fun editTask(taskId: Int, text: String, whenText: String) = taskAction { client, _ -> client.editTask(taskId, text, whenText) }
+    fun editTask(taskId: Int, text: String, whenText: String, then: (Boolean) -> Unit = {}) =
+        taskAction(then) { client, _ -> client.editTask(taskId, text, whenText) }
 
     fun removeTask(taskId: Int) = taskAction { client, _ -> client.removeTask(taskId) }
 
