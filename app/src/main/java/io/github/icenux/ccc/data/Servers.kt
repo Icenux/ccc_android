@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 /** A ccc (TUI) this phone is signed in to (#80): its address and this phone's token there. */
 @Serializable
 data class SavedServer(val server: String, val token: String) {
-    /** What the server is called in the app: its host ("xia.tailnet.ts.net"), else the address as typed. */
+    /** What the server is called in the app: its host ("git.example.ts.net"), else the address as typed. */
     val label: String
         get() = CccApi.baseUrl(server)?.host?.takeIf { it.isNotEmpty() } ?: server.trim()
 
