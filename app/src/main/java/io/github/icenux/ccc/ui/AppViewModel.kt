@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.awaitAll
 
 /** The app's screens; the last one of the stack is shown. */
@@ -216,6 +218,24 @@ data class RunsState(
     val runId: String = "",
     val run: io.github.icenux.ccc.data.SubagentRun? = null,
 )
+
+/**
+ * [shown] with [fresh] — the server's answer to "what follows the last one shown" — after it; each message once,
+ * whatever of [fresh] is shown already. Null when they don't join: [fresh] starts later than right after [shown]
+ * (the server returns only the newest ones), so appending would leave a hole.
+ */
+internal fun appendNewer(shown: List<Message>, fresh: List<Message>): List<Message>? {
+    val last = shown.lastOrNull()?.index ?: return fresh
+    val first = fresh.firstOrNull()?.index ?: return shown
+    if (first > last + 1) return null
+    return shown + fresh.filter { it.index > last }
+}
+
+/** [older] in front of [shown]: only the ones before its first, so none is there twice. */
+internal fun prependOlder(shown: List<Message>, older: List<Message>): List<Message> {
+    val first = shown.firstOrNull()?.index ?: return shown
+    return older.filter { it.index < first } + shown
+}
 
 data class SearchState(val query: String = "", val hits: List<SearchHit> = emptyList(), val searching: Boolean = false)
 
@@ -937,27 +957,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The detail, and the messages after the last one shown (all of the newest at first). */
+    /** One reload of the open conversation at a time: see [reloadConversation]. */
+    private val conversationReload = Mutex()
+
+    /**
+     * The detail, and the messages after the last one shown (all of the newest at first).
+     * It is called from the events stream and after a send or a decision, often at the same moment: two reloads
+     * that read the same last index would both append the same new messages (and the list's keys would clash),
+     * so they run one after another.
+     */
     private suspend fun reloadConversation(id: Int) {
         val client = api ?: return
         guard {
-            val detail = client.conversation(id)
-            val shown = _conversation.value?.takeIf { it.id == id } ?: return@guard
-            // After /clear (or any new session) the conversation's transcript is another one, counted from 0:
-            // asking only for what follows the old last index returned nothing and the chat stood still.
-            val sessionChanged = shown.detail != null && shown.detail.sessionId != detail.sessionId
-            val last = shown.messages.lastOrNull()?.index?.takeUnless { sessionChanged }
-            var fresh = client.messages(id, after = last)
-            var append = last != null
-            if (append && fresh.total <= last!!) {
-                // The transcript is shorter than what is shown: replaced, not continued — load it anew.
-                fresh = client.messages(id)
-                append = false
-            }
-            _conversation.update { state ->
-                if (state == null || state.id != id) return@update state
-                val messages = if (append) state.messages + fresh.messages else fresh.messages
-                state.copy(detail = detail, messages = messages, total = fresh.total)
+            conversationReload.withLock {
+                val detail = client.conversation(id)
+                val shown = _conversation.value?.takeIf { it.id == id } ?: return@guard
+                // After /clear (or any new session) the conversation's transcript is another one, counted from 0:
+                // asking only for what follows the old last index returned nothing and the chat stood still.
+                val sessionChanged = shown.detail != null && shown.detail.sessionId != detail.sessionId
+                val last = shown.messages.lastOrNull()?.index?.takeUnless { sessionChanged }
+                var fresh = client.messages(id, after = last)
+                // Appended only when it continues what is shown. Not when the transcript is shorter than that
+                // (replaced, not continued), nor when more came than one answer holds (the server sends the
+                // newest only, so some would be missing in between): then it is loaded anew.
+                val append = last != null && fresh.total > last && appendNewer(shown.messages, fresh.messages) != null
+                if (last != null && !append) fresh = client.messages(id)
+                _conversation.update { state ->
+                    if (state == null || state.id != id) return@update state
+                    val messages = (if (append) appendNewer(state.messages, fresh.messages) else null) ?: fresh.messages
+                    state.copy(detail = detail, messages = messages, total = fresh.total)
+                }
             }
         }
     }
@@ -972,10 +1001,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             guard {
                 val older = client.messages(state.id, before = first)
                 _conversation.update {
-                    if (it == null || it.id != state.id) it else it.copy(messages = older.messages + it.messages)
+                    // Only in front of the very list it was asked for: a new session (/clear) or a reload from the
+                    // start meanwhile shows other messages, which these don't belong to.
+                    if (it == null || it.id != state.id || it.detail?.sessionId != state.detail?.sessionId) it
+                    else it.copy(messages = prependOlder(it.messages, older.messages))
                 }
             }
-            _conversation.update { it?.copy(loadingOlder = false) }
+            _conversation.update { if (it?.id == state.id) it.copy(loadingOlder = false) else it }
         }
     }
 
