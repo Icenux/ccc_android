@@ -140,14 +140,7 @@ fun ApprovalsScreen(
             if (permissions.isEmpty()) {
                 item { Text(stringResource(R.string.no_approvals), color = CccColors.Muted, modifier = Modifier.padding(16.dp)) }
             }
-            items(permissions, key = { it.id }) { permission ->
-                Column {
-                    ApprovalCard(permission, permission.conversation, onDecide = { decision, done -> onDecide(permission, decision, done) })
-                    androidx.compose.material3.TextButton(onClick = { onOpen(permission.conversationId) }) {
-                        Text(permission.conversation ?: "#${permission.conversationId}")
-                    }
-                }
-            }
+            approvalItems(permissions, onDecide, onOpen)
         }
     }
 }

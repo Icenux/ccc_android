@@ -771,17 +771,7 @@ fun UpdateOutcomeDialog(outcome: AppViewModel.UpdateOutcome, onClose: () -> Unit
 private fun CardMenuDialog(conversation: Conversation, actions: ConversationsActions, onClose: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = onClose,
-            title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_text, conversation.name)) },
-            confirmButton = {
-                TextButton(onClick = { onClose(); actions.delete(conversation.id) }) {
-                    Text(stringResource(R.string.delete), color = CccColors.Error)
-                }
-            },
-            dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
-        )
+        DeleteConversationDialog(conversation.name, onClose) { actions.delete(conversation.id) }
         return
     }
     AlertDialog(

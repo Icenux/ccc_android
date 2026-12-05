@@ -238,3 +238,36 @@ internal fun SwitchRow(
 
 /** "2025-10-21 14:05": an ISO time of ccc's to the minute, as it stands (no time zone is applied); "" for none. */
 internal fun minuteStamp(iso: String?): String = iso?.take(16)?.replace('T', ' ').orEmpty()
+
+/** "Delete this conversation?", asked before it is deleted (from the list and from the chat). */
+@Composable
+internal fun DeleteConversationDialog(name: String, onClose: () -> Unit, onDelete: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.delete_title)) },
+        text = { Text(stringResource(R.string.delete_text, name)) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onClose(); onDelete() }) {
+                Text(stringResource(R.string.delete), color = CccColors.Error)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The approvals waiting, each with the conversation it belongs to under it (a tap opens that one): the Approvals screen and the bell's window. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.approvalItems(
+    permissions: List<Permission>,
+    onDecide: (Permission, String, (Boolean) -> Unit) -> Unit,
+    onOpen: (Int) -> Unit,
+) {
+    items(permissions.size, key = { permissions[it].id }) { index ->
+        val permission = permissions[index]
+        Column {
+            ApprovalCard(permission, permission.conversation, onDecide = { decision, done -> onDecide(permission, decision, done) })
+            androidx.compose.material3.TextButton(onClick = { onOpen(permission.conversationId) }) {
+                Text(permission.conversation ?: "#${permission.conversationId}")
+            }
+        }
+    }
+}

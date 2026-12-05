@@ -436,17 +436,7 @@ fun ConversationScreen(
     when (dialog) {
         "rename" -> RenameDialog(detail?.name.orEmpty(), { actions.rename(it) }) { dialog = null }
         "group" -> GroupPicker(detail?.group?.title, ownGroups, actions.setGroup) { dialog = null }
-        "delete" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_text, detail?.name.orEmpty())) },
-            confirmButton = {
-                TextButton(onClick = { dialog = null; actions.delete() }) {
-                    Text(stringResource(R.string.delete), color = CccColors.Error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.cancel)) } },
-        )
+        "delete" -> DeleteConversationDialog(detail?.name.orEmpty(), { dialog = null }, actions.delete)
     }
 }
 
