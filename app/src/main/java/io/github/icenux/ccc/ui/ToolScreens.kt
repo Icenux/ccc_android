@@ -26,16 +26,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
@@ -59,7 +56,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -102,7 +98,7 @@ fun RoutinesScreen(state: Routines?, conversations: List<Conversation>, snackbar
     var editing by remember { mutableStateOf<Routine?>(null) }
     var deleting by remember { mutableStateOf<Routine?>(null) }
     Scaffold(
-        topBar = { Bar(stringResource(R.string.routines), null, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.routines), null, actions.back) },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editing = Routine(0, conversations.firstOrNull()?.id ?: 0, "", "", "", "daily", "09:00") },
@@ -279,7 +275,7 @@ fun AnalyticsScreen(
     onArchive: () -> Unit,
 ) {
     Scaffold(
-        topBar = { Bar(stringResource(R.string.analytics), null, onBack) },
+        topBar = { HudHeader(stringResource(R.string.analytics), null, onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(12.dp),
@@ -371,7 +367,8 @@ class SettingsActions(
     /** The changed values; the callback says whether ccc took them. */
     val save: (Map<String, JsonElement>, (Boolean) -> Unit) -> Unit,
     val action: (String) -> Unit,
-    val savePresets: (List<PromptPreset>) -> Unit,
+    /** Save the whole list; the callback says whether ccc took it. */
+    val savePresets: (List<PromptPreset>, (Boolean) -> Unit) -> Unit,
     val deleteLaunchPreset: (String) -> Unit,
     val notifications: (Boolean) -> Unit = {},
     val alertKinds: (Set<String>) -> Unit = {},
@@ -400,7 +397,7 @@ fun CccSettingsScreen(
     connection: @Composable () -> Unit = {},
 ) {
     Scaffold(
-        topBar = { Bar(stringResource(R.string.ccc_settings), null, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.ccc_settings), null, actions.back) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (state == null) {
@@ -589,8 +586,17 @@ private fun SaveButton(onSave: () -> Unit) {
 
 /** The preset prompts (Alt+1 … 9 in ccc): each change is saved at once. */
 @Composable
-private fun PromptPresetsSection(presets: List<PromptPreset>, onSave: (List<PromptPreset>) -> Unit) {
+private fun PromptPresetsSection(saved: List<PromptPreset>, onSave: (List<PromptPreset>, (Boolean) -> Unit) -> Unit) {
     var editing by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    // The list as changed here, ahead of ccc's answer. Every change sends the whole list, so the next one has to start
+    // from this one — started from the list ccc sent before, a second quick tap undid the first (delete A, delete B:
+    // A was back). Refused, it is the saved list again.
+    var presets by remember(saved) { mutableStateOf(saved) }
+    val change = { next: List<PromptPreset>, then: (Boolean) -> Unit ->
+        presets = next
+        onSave(next) { ok -> if (!ok) presets = saved; then(ok) }
+    }
     Section(stringResource(R.string.prompt_presets)) {
         Text(stringResource(R.string.prompt_presets_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
         presets.forEachIndexed { i, preset ->
@@ -600,13 +606,13 @@ private fun PromptPresetsSection(presets: List<PromptPreset>, onSave: (List<Prom
                     Text(preset.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                         color = CccColors.Muted)
                 }
-                IconButton(onClick = { onSave(presets.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
+                IconButton(onClick = { change(presets.toMutableList().apply { add(i - 1, removeAt(i)) }) {} }, enabled = i > 0) {
                     Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.move_up))
                 }
-                IconButton(onClick = { onSave(presets.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < presets.lastIndex) {
+                IconButton(onClick = { change(presets.toMutableList().apply { add(i + 1, removeAt(i)) }) {} }, enabled = i < presets.lastIndex) {
                     Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.move_down))
                 }
-                IconButton(onClick = { onSave(presets.filterIndexed { j, _ -> j != i }) }) {
+                IconButton(onClick = { change(presets.filterIndexed { j, _ -> j != i }) {} }) {
                     Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = CccColors.Error)
                 }
             }
@@ -631,9 +637,13 @@ private fun PromptPresetsSection(presets: List<PromptPreset>, onSave: (List<Prom
             confirmButton = {
                 TextButton(onClick = {
                     val edited = PromptPreset(index + 1, name.trim(), text.trim(), sendNow)
-                    onSave(if (preset == null) presets + edited else presets.mapIndexed { j, p -> if (j == index) edited else p })
-                    editing = null
-                }, enabled = name.isNotBlank() && text.isNotBlank()) { Text(stringResource(R.string.save)) }
+                    saving = true
+                    // The dialog closes once ccc took it: refused, it stays open with what was typed.
+                    change(if (preset == null) presets + edited else presets.mapIndexed { j, p -> if (j == index) edited else p }) { ok ->
+                        saving = false
+                        if (ok) editing = null
+                    }
+                }, enabled = name.isNotBlank() && text.isNotBlank() && !saving) { Text(stringResource(R.string.save)) }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -679,9 +689,5 @@ private fun NotifyCategoriesDialog(
 
 /** A phone-only on/off choice in the settings (applies at once, apart from Save). */
 @Composable
-private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
+private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchRow(label, checked, style = MaterialTheme.typography.bodyMedium, color = Color.Unspecified, onChange = onChange)

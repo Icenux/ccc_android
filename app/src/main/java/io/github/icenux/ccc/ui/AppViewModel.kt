@@ -12,6 +12,7 @@ import io.github.icenux.ccc.data.ReleaseApi
 import io.github.icenux.ccc.data.Versions
 import io.github.icenux.ccc.notify.ApkInstaller
 import io.github.icenux.ccc.data.CccApi
+import io.github.icenux.ccc.data.Change
 import io.github.icenux.ccc.data.Conversation
 import io.github.icenux.ccc.data.ConversationDetail
 import io.github.icenux.ccc.data.Device
@@ -90,6 +91,10 @@ data class AppUpdateState(val phase: Phase = Phase.IDLE, val progress: Float = 0
 private const val PROMPT_POLL_MS = 2_000L
 private const val SUBAGENTS_POLL_MS = 3_000L
 
+/** While only events of the stream refresh the list: how often the status and the usage limits are read again anyway. */
+private const val STATUS_EVERY_MS = 30_000L
+private const val USAGE_EVERY_MS = 60_000L
+
 /** How often the app looks for a new release when it comes to the foreground. */
 private const val RELEASE_CHECK_MS = 6 * 60 * 60 * 1000L
 
@@ -109,6 +114,8 @@ data class QueueEntry(
 private data class Seven<A, B, C, D, E, F, G>(
     val a: A, val b: B, val c: C, val d: D, val e: E, val f: F, val g: G,
 )
+
+private data class Four<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 data class HomeState(
     val status: Status? = null,
@@ -238,6 +245,12 @@ internal fun prependOlder(shown: List<Message>, older: List<Message>): List<Mess
 /** The stack without the new-conversation sheet, wherever it is; the screen at the bottom always stays. */
 internal fun withoutNewConversation(stack: List<Screen>): List<Screen> =
     stack.filterIndexed { i, screen -> i == 0 || screen != Screen.NewConversation }
+
+/**
+ * Claude Code runs in a terminal ccc can type into (an interactive or a remote-control conversation): it has the
+ * terminal screen, "send now", and questions asked on that screen.
+ */
+internal fun hasTerminal(deliveryMode: String?): Boolean = deliveryMode == "interactive" || deliveryMode == "remote_control"
 
 data class SearchState(val query: String = "", val hits: List<SearchHit> = emptyList(), val searching: Boolean = false)
 
@@ -376,17 +389,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (Versions.parse(appVersion) == null) return
         releaseChecked = now
         viewModelScope.launch {
-            val latest = try {
-                releases.latest()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                releaseChecked = 0
-                null
-            } catch (e: SerializationException) {
-                releaseChecked = 0
-                null
-            }
+            var latest: AppRelease? = null
+            if (apiFailure { latest = releases.latest() } != null) releaseChecked = 0  // not looked: look again next time
             _newVersion.value = latest?.takeIf { Versions.isNewer(it.version, appVersion) }
         }
     }
@@ -402,38 +406,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Update ccc (it pulls, installs, restarts); success and the reason of a failure both go to [updateOutcome]. */
-    fun applyUpdate() {
-        viewModelScope.launch {
-            val client = api ?: return@launch
-            try {
-                val result = client.applyUpdate()
-                _updateOutcome.value = UpdateOutcome(true, result.message.ifBlank { text(R.string.update_done) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _updateOutcome.value = UpdateOutcome(false, describe(e))
-            } catch (e: SerializationException) {
-                _updateOutcome.value = UpdateOutcome(false, text(R.string.error_unreadable))
-            }
-            delay(3_000)
-            refresh()
-        }
-    }
+    fun applyUpdate() = changeCcc(restart = false, R.string.update_done) { it.applyUpdate() }
 
     /** Restart ccc's services after an upgrade of the package (only while no task runs); the outcome goes to [updateOutcome]. */
-    fun restartCcc() {
+    fun restartCcc() = changeCcc(restart = true, R.string.restart_done) { it.restart() }
+
+    /** [call] updates or restarts ccc; [done] is said when ccc itself says nothing. The list is read again once ccc is back. */
+    private fun changeCcc(restart: Boolean, done: Int, call: suspend (CccApi) -> io.github.icenux.ccc.data.UpdateResult) {
         viewModelScope.launch {
             val client = api ?: return@launch
-            try {
-                val result = client.restart()
-                _updateOutcome.value = UpdateOutcome(true, result.message.ifBlank { text(R.string.restart_done) }, restart = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _updateOutcome.value = UpdateOutcome(false, describe(e), restart = true)
-            } catch (e: SerializationException) {
-                _updateOutcome.value = UpdateOutcome(false, text(R.string.error_unreadable), restart = true)
-            }
+            var said = ""
+            val failure = apiFailure { said = call(client).message }
+            _updateOutcome.value =
+                if (failure == null) UpdateOutcome(true, said.ifBlank { text(done) }, restart)
+                else UpdateOutcome(false, describe(failure), restart)
             delay(3_000)
             refresh()
         }
@@ -470,14 +456,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_appUpdate.value.busy) return
         viewModelScope.launch {
             try {
-                _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING)
-                val file = java.io.File(getApplication<Application>().cacheDir, "app-update/ccc.apk")
-                releases.download(release.apkUrl, file) { _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING, it) }
-                _install.value = file
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _message.value = describe(e)
+                // Not guard {}: a download from GitHub that failed says nothing about whether ccc can be reached.
+                apiFailure {
+                    _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING)
+                    val file = java.io.File(getApplication<Application>().cacheDir, "app-update/ccc.apk")
+                    releases.download(release.apkUrl, file) { _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING, it) }
+                    _install.value = file
+                }?.let { _message.value = describe(it) }
             } finally {
                 _appUpdate.value = AppUpdateState()
             }
@@ -628,7 +613,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            try {
+            val failure = apiFailure {
                 candidate.status()
                 // A new token replaces the old one on this phone: sign the old device out on ccc, so it
                 // doesn't stay in the list as a phone nobody uses (not when it is the same token).
@@ -639,18 +624,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _servers.value = settings.servers
                 previous?.let { signOutOwnDevice(it) }
                 use(server, token)
-                onDone(true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                // A typed token that ccc doesn't know is not "signed out on the computer".
-                _message.value = if (e is ApiException && e.code == 401) text(R.string.error_token_wrong) else describe(e)
-                onDone(false)
-            } catch (e: SerializationException) {
-                // Something answers there, but not a ccc this app can read: not signed in, and said so.
-                _message.value = text(R.string.error_unreadable)
-                onDone(false)
             }
+            // A typed token that ccc doesn't know is not "signed out on the computer". (Something that answers there
+            // but is no ccc this app can read: not signed in either, and said so.)
+            if (failure != null) {
+                _message.value = if (failure is ApiException && failure.code == 401) text(R.string.error_token_wrong) else describe(failure)
+            }
+            onDone(failure == null)
         }
     }
 
@@ -713,15 +693,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Sign this phone's own (now replaced) device out with the token it had; a failure changes nothing. */
     private suspend fun signOutOwnDevice(old: CccApi) {
-        try {
-            old.devices().firstOrNull { it.current }?.let { old.removeDevice(it.id) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            // The old token no longer works (or ccc is unreachable): nothing to sign out, or no way to.
-        } catch (e: SerializationException) {
-            // An answer this app cannot read: the same, nothing to do about it here.
-        }
+        // The old token no longer works, ccc is unreachable or its answer cannot be read: nothing to sign out, or no way to.
+        apiFailure { old.devices().firstOrNull { it.current }?.let { old.removeDevice(it.id) } }
     }
 
     private val _invite = MutableStateFlow<PairingInvite?>(null)
@@ -747,16 +720,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            try {
-                val paired = unpaired.pair(invite.code, deviceName())
-                connect(invite.server, paired.token, onDone)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _message.value = if (e is ApiException && e.code == 401) text(R.string.error_pairing) else describe(e)
-                onDone(false)
-            } catch (e: SerializationException) {
-                _message.value = text(R.string.error_unreadable)
+            var token = ""
+            val failure = apiFailure { token = unpaired.pair(invite.code, deviceName()).token }
+            if (failure == null) {
+                connect(invite.server, token, onDone)
+            } else {
+                _message.value = if (failure is ApiException && failure.code == 401) text(R.string.error_pairing) else describe(failure)
                 onDone(false)
             }
         }
@@ -820,6 +789,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         api = null
         events?.cancel()
+        screenChanges.cancel()
+        listChanges.cancel()
         reachability.reached()
         _home.value = HomeState()
         _conversation.value = null
@@ -849,12 +820,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun restartEvents() {
         events?.cancel()
+        // Whatever of the stream before still waits: the new stream starts with everything read anew.
+        screenChanges.cancel()
+        listChanges.cancel()
         val client = api ?: return
         if (!foreground) return
         events = viewModelScope.launch {
             var wait = 1_000L
             while (true) {
-                try {
+                val failure = apiFailure {
                     client.events().collect { event ->
                         when (event) {
                             ServerEvent.Connected -> {
@@ -864,23 +838,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 refresh()
                                 _conversation.value?.let { reloadConversation(it.id) }
                             }
-                            is ServerEvent.Changed -> onChange(event.change.conversations, event.change.removed)
+                            is ServerEvent.Changed -> onChange(event.change)
                         }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: IOException) {
-                    // Only ccc's own refusal ends the stream for good; a 401 of a proxy or a captive portal
-                    // standing in its place (#37) is a ccc that can't be reached now.
-                    if (e is ApiException && e.code == 401 && e.fromCcc) {
-                        _home.update { it.copy(live = false) }
-                        _message.value = describe(e)
-                        return@launch
-                    }
-                    if (e !is ApiException || !e.fromCcc) serverFailed()  // ccc's own answer, even an error, means it is there
-                } catch (e: SerializationException) {
-                    // An unreadable event must not end the stream for good: connect again and reload.
                 }
+                // Only ccc's own refusal ends the stream for good; a 401 of a proxy or a captive portal
+                // standing in its place (#37) is a ccc that can't be reached now.
+                if (failure is ApiException && failure.code == 401 && failure.fromCcc) {
+                    _home.update { it.copy(live = false) }
+                    _message.value = describe(failure)
+                    return@launch
+                }
+                // ccc's own answer, even an error, means it is there. (An unreadable event is no reason to give the
+                // stream up either: connect again and reload.)
+                if (failure is IOException && (failure !is ApiException || !failure.fromCcc)) serverFailed()
                 // Closed or broken: connect again, waiting longer each time.
                 _home.update { it.copy(live = false) }
                 delay(wait)
@@ -889,20 +860,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun onChange(changed: List<Int>, removed: List<Int>) {
-        // What is on screen first: the open conversation's new messages must not wait for the seven
-        // requests of the list's refresh (which now runs beside it).
+    /**
+     * A change told by the events stream. While Claude writes there is one every second, so both halves take them
+     * one at a time and merge what comes meanwhile (see [Conflated]); what is on screen does not wait for the list.
+     */
+    private fun onChange(change: Change) {
+        screenChanges.offer(change)
+        listChanges.offer(change)
+    }
+
+    private val screenChanges = Conflated(viewModelScope, ::mergeChanges, ::showChange)
+    private val listChanges = Conflated(viewModelScope, ::mergeChanges, ::refreshFor)
+
+    /** What is open of the changed conversations: its chat, its queue, its overview, its agents. */
+    private suspend fun showChange(change: Change) {
         val open = _conversation.value?.id
-        if (open != null && open in removed) {
+        if (open != null && open in change.removed) {
             _screens.update { stack -> stack.filterNot { it is Screen.Conversation && it.id == open } }
             _conversation.value = null
-        } else if (open != null && open in changed) {
+        } else if (open != null && open in change.conversations) {
             reloadConversation(open)
         }
-        viewModelScope.launch { refresh() }
-        _tasks.value?.id?.takeIf { it in changed }?.let { reloadTasks(it) }
-        _overview.value?.id?.takeIf { it in changed }?.let { reloadOverview(it) }
-        more.agents.value?.id?.takeIf { it in changed }?.let { more.reloadAgents(it) }
+        _tasks.value?.id?.takeIf { it in change.conversations }?.let { reloadTasks(it) }
+        _overview.value?.id?.takeIf { it in change.conversations }?.let { reloadOverview(it) }
+        more.agents.value?.id?.takeIf { it in change.conversations }?.let { more.reloadAgents(it) }
     }
 
     // --- the list ----------------------------------------------------------------------
@@ -946,10 +927,65 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             reachability.reached()
-            viewModelScope.launch {
-                val usage = optional { client.usage() }
-                if (api === client) _home.update { it.copy(usage = usage) }
+            statusRead = System.currentTimeMillis()
+            loadUsage(client)
+            if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
+        }
+    }
+
+    /** When the status and the usage were last read (ms): after a mere change they are read again only now and then. */
+    private var statusRead = 0L
+    private var usageRead = 0L
+
+    private fun loadUsage(client: CccApi) {
+        usageRead = System.currentTimeMillis()
+        viewModelScope.launch {
+            val usage = optional { client.usage() }
+            if (api === client) _home.update { it.copy(usage = usage) }
+        }
+    }
+
+    /**
+     * The main screen after [change] of the events stream: the list of conversations, and of the rest only what
+     * the change may have touched ([listFollowUp]) — not all seven requests of [refresh] for every line Claude
+     * writes. The preset prompts are no conversation's: an event never changes them.
+     */
+    private suspend fun refreshFor(change: Change) {
+        val client = api ?: return
+        val before = _home.value
+        if (!before.loaded) return refresh()  // nothing to compare with yet
+        guard {
+            val now = System.currentTimeMillis()
+            if (change.conversations.isEmpty() && change.removed.isEmpty()) {
+                // Only a new ccc version: it is the status that says so.
+                val status = client.status()
+                if (api === client) _home.update { it.copy(status = status) }
+                statusRead = now
+                return@guard
             }
+            val conversations = client.conversations()
+            if (api !== client) return@guard
+            val follow = listFollowUp(change, before.conversations, before.archived, conversations)
+            // The status also says whether the daemon runs and a restart is due, which no event tells.
+            val wantStatus = change.update || follow.attention || now - statusRead >= STATUS_EVERY_MS
+            val (status, archived, attention, groups) = coroutineScope {
+                val a = if (wantStatus) async { client.status() } else null
+                val b = if (follow.archived) async { client.conversations(archived = true) } else null
+                val c = if (follow.attention) async { client.permissions() to client.waiting() } else null
+                val d = if (follow.groups) async { client.groups() } else null
+                Four(a?.await(), b?.await(), c?.await(), d?.await())
+            }
+            if (api !== client) return@guard
+            if (status != null) statusRead = now
+            _home.update {
+                it.copy(
+                    status = status ?: it.status, conversations = conversations, archived = archived ?: it.archived,
+                    permissions = attention?.first ?: it.permissions, waiting = attention?.second ?: it.waiting,
+                    ownGroups = groups?.own ?: it.ownGroups, unreachable = false,
+                )
+            }
+            reachability.reached()
+            if (now - usageRead >= USAGE_EVERY_MS) loadUsage(client)
             if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
         }
     }
@@ -969,17 +1005,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val state = _conversation.value
                 if (state?.id != id) return@launch
                 val client = api
-                val interactive = state.detail?.deliveryMode.let { it == "interactive" || it == "remote_control" }
+                val interactive = hasTerminal(state.detail?.deliveryMode)
                 if (foreground && client != null && interactive && _screens.value.lastOrNull() == Screen.Conversation(id)) {
-                    val found = try {
-                        io.github.icenux.ccc.data.TerminalPrompts.detect(client.terminal(id).screen)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: IOException) {
-                        null
-                    } catch (e: SerializationException) {
-                        null  // an unreadable answer must not end the watching (nor the app)
-                    }
+                    // A look that failed (the network, an unreadable answer) ends neither the watching nor the app.
+                    var found: io.github.icenux.ccc.data.TerminalPrompt? = null
+                    apiFailure { found = io.github.icenux.ccc.data.TerminalPrompts.detect(client.terminal(id).screen) }
                     _conversation.update { if (it?.id == id && it.prompt != found) it.copy(prompt = found) else it }
                 }
                 delay(PROMPT_POLL_MS)
@@ -1069,30 +1099,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun send(text: String, onSent: () -> Unit) {
-        val state = _conversation.value ?: return
-        val client = api ?: return
-        if (text.isBlank() || state.sending) return
-        _conversation.update { it?.copy(sending = true) }
-        viewModelScope.launch {
-            val sent = guard {
-                client.send(state.id, text)
-                reloadConversation(state.id)
-            }
-            _conversation.update { it?.copy(sending = false) }
-            if (sent) onSent()
-        }
-    }
+    /** Into the conversation's queue: Claude gets it when its turn comes. */
+    fun send(text: String, onSent: () -> Unit) = deliver(text, onSent) { client, id -> client.send(id, text) }
 
     /** Not into the queue but straight into the session, with Claude Code's "send now": Claude looks at it at once (it interrupts or backgrounds its work). */
-    fun sendNow(text: String, onSent: () -> Unit) {
+    fun sendNow(text: String, onSent: () -> Unit) =
+        deliver(text, onSent) { client, id -> client.terminalPaste(id, text, true, now = true) }
+
+    /** [text] to the open conversation by [call], one at a time; [onSent] once ccc took it and the chat shows it. */
+    private fun deliver(text: String, onSent: () -> Unit, call: suspend (CccApi, Int) -> Unit) {
         val state = _conversation.value ?: return
         val client = api ?: return
         if (text.isBlank() || state.sending) return
         _conversation.update { it?.copy(sending = true) }
         viewModelScope.launch {
             val sent = guard {
-                client.terminalPaste(state.id, text, true, now = true)
+                call(client, state.id)
                 reloadConversation(state.id)
             }
             _conversation.update { it?.copy(sending = false) }
@@ -1322,7 +1344,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Save the preset prompts, then show them in the conversations. */
-    fun savePromptPresets(presets: List<PromptPreset>) = more.savePromptPresets(presets) { viewModelScope.launch { refresh() } }
+    fun savePromptPresets(presets: List<PromptPreset>, then: (Boolean) -> Unit = {}) = more.savePromptPresets(presets) { ok ->
+        if (ok) viewModelScope.launch { refresh() }
+        then(ok)
+    }
 
     fun shared() {
         _share.value = null
@@ -1466,46 +1491,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 
     /**
-     * What each list of the new conversation was asked for last (the folder and the account): an answer for another
-     * folder — an earlier, slower one — is not the list of the one typed now.
+     * One of the new conversation's lists that belong to a folder and an account: where the state keeps what it was
+     * loaded for ([shownFor]) and the list itself ([show]), and what it was asked for last ([wanted]) — an answer for
+     * another folder (an earlier, slower one) is not the list of the one typed now.
      */
-    private var sessionsWanted = ""
-    private var mcpWanted = ""
-    private var agentsWanted = ""
-
-    fun loadSessions(path: String) {
-        val client = api ?: return
-        val key = _newConversation.value.loadedFor(path)
-        if (path.isNotBlank()) sessionsWanted = key
-        if (path.isBlank() || _newConversation.value.sessionsFor == key) return
-        val account = _newConversation.value.account
-        viewModelScope.launch {
-            val sessions = folderCall(path, { sessionsWanted == key }) { client.sessions(path, account) }
-            _newConversation.update { if (it.account == account && sessionsWanted == key) it.copy(sessions = sessions, sessionsFor = key) else it }
-        }
+    private class FolderList<T>(
+        val shownFor: (NewConversationState) -> String,
+        val show: (NewConversationState, List<T>, String) -> NewConversationState,
+    ) {
+        var wanted = ""
     }
 
-    fun loadMcpServers(path: String) {
-        val client = api ?: return
-        val key = _newConversation.value.loadedFor(path)
-        if (path.isNotBlank()) mcpWanted = key
-        if (path.isBlank() || _newConversation.value.mcpFor == key) return
-        val account = _newConversation.value.account
-        viewModelScope.launch {
-            val servers = folderCall(path, { mcpWanted == key }) { client.mcpServers(path, account) }
-            _newConversation.update { if (it.account == account && mcpWanted == key) it.copy(mcpServers = servers, mcpFor = key) else it }
-        }
-    }
+    private val sessionList = FolderList<Session>({ it.sessionsFor }) { s, found, key -> s.copy(sessions = found, sessionsFor = key) }
+    private val mcpList = FolderList<String>({ it.mcpFor }) { s, found, key -> s.copy(mcpServers = found, mcpFor = key) }
+    private val agentList =
+        FolderList<io.github.icenux.ccc.data.AgentBrief>({ it.agentsFor }) { s, found, key -> s.copy(agents = found, agentsFor = key) }
 
-    fun loadAgents(path: String) {
+    fun loadSessions(path: String) = loadFor(sessionList, path) { client, account -> client.sessions(path, account) }
+
+    fun loadMcpServers(path: String) = loadFor(mcpList, path) { client, account -> client.mcpServers(path, account) }
+
+    fun loadAgents(path: String) = loadFor(agentList, path) { client, account -> client.agentsOf(path, account) }
+
+    private fun <T> loadFor(list: FolderList<T>, path: String, call: suspend (CccApi, String?) -> List<T>) {
         val client = api ?: return
-        val key = _newConversation.value.loadedFor(path)
-        if (path.isNotBlank()) agentsWanted = key
-        if (path.isBlank() || _newConversation.value.agentsFor == key) return
-        val account = _newConversation.value.account
+        val state = _newConversation.value
+        val key = state.loadedFor(path)
+        if (path.isNotBlank()) list.wanted = key
+        if (path.isBlank() || list.shownFor(state) == key) return
+        val account = state.account
         viewModelScope.launch {
-            val agents = folderCall(path, { agentsWanted == key }) { client.agentsOf(path, account) }
-            _newConversation.update { if (it.account == account && agentsWanted == key) it.copy(agents = agents, agentsFor = key) else it }
+            val found = folderCall(path, { list.wanted == key }) { call(client, account) }
+            _newConversation.update { if (it.account == account && list.wanted == key) list.show(it, found, key) else it }
         }
     }
 
@@ -1519,7 +1536,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * A folder-specific call; a 403 means the folder is not allowed (not the role): remember the server's words —
+     * A folder-specific call; a 403 means the folder is not allowed: remember the server's words —
      * while the answer is still [wanted] (a late one for a folder typed before says nothing about this one).
      */
     private suspend fun <T> folderCall(path: String, wanted: () -> Boolean, block: suspend () -> List<T>): List<T> = try {
@@ -1543,24 +1560,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 
     /** Run [block]; a network or API error becomes the snackbar message. True when it went through. */
-    private suspend fun guard(block: suspend () -> Unit): Boolean = try {
-        block()
-        true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: IOException) {
-        _message.value = describe(e)
-        if (e !is ApiException) serverFailed()
-        false
-    } catch (e: SerializationException) {
-        // The server answered, but with something this app cannot read (an older or newer ccc): say so, do not crash.
-        _message.value = text(R.string.error_unreadable)
-        false
+    private suspend fun guard(block: suspend () -> Unit): Boolean {
+        val failure = apiFailure(block) ?: return true
+        _message.value = describe(failure)
+        if (failure is IOException && failure !is ApiException) serverFailed()
+        return false
     }
 
-    private fun describe(e: IOException): String = when {
+    /** A failed call ([apiFailure]) as the person is told it. */
+    private fun describe(e: Exception): String = when {
         e is ApiException && e.code == 401 -> text(R.string.error_token)
         e is ApiException -> e.message ?: text(R.string.error_network)
+        // The server answered, but with something this app cannot read (an older or newer ccc).
+        e is SerializationException -> text(R.string.error_unreadable)
         else -> text(R.string.error_network)
     }
 

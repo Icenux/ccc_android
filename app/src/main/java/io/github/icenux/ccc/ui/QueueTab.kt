@@ -20,17 +20,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
-import io.github.icenux.ccc.data.Conversation
 import io.github.icenux.ccc.data.Routine
 import io.github.icenux.ccc.data.Routines
 import io.github.icenux.ccc.ui.theme.CccColors
@@ -209,44 +204,4 @@ private fun TaskEntry(entry: QueueEntry, number: Int, next: Boolean, modifier: M
             }
         }
     }
-}
-
-/** A task from the Tasks tab: for which conversation, what, and when it may start (empty: as soon as possible). */
-@Composable
-internal fun NewTaskDialog(conversations: List<Conversation>, onClose: () -> Unit, onAdd: (Int, String, String, (Boolean) -> Unit) -> Unit) {
-    // It closes once ccc took the task: refused, it stays open with what was typed.
-    var saving by remember { mutableStateOf(false) }
-    var id by rememberSaveable { mutableIntStateOf(conversations.firstOrNull()?.id ?: -1) }
-    var text by rememberSaveable { mutableStateOf("") }
-    var whenText by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.task_add)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Picker(
-                    stringResource(R.string.queue_for_conversation), id.toString(),
-                    conversations.map { it.id.toString() to it.name },
-                ) { id = it.toInt() }
-                OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 3, keyboardOptions = SentenceKeyboard, maxLines = 8, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    value = whenText, onValueChange = { whenText = it }, singleLine = true,
-                    label = { Text(stringResource(R.string.task_when)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    saving = true
-                    onAdd(id, text.trim(), whenText.trim()) { ok -> saving = false; if (ok) onClose() }
-                },
-                enabled = text.isNotBlank() && id >= 0 && !saving,
-            ) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
-    )
 }

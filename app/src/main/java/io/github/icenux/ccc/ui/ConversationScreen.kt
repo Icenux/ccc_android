@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import kotlinx.coroutines.launch
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -48,8 +47,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.RadioButton
@@ -91,8 +88,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,7 +97,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -232,7 +226,7 @@ fun ConversationScreen(
                     Box {
                         FrameIconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more), tint = CccColors.Dim) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (detail.deliveryMode == "interactive" || detail.deliveryMode == "remote_control") {
+                            if (hasTerminal(detail.deliveryMode)) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.terminal)) },
                                     onClick = { menu = false; actions.terminal() })
                             }
@@ -319,7 +313,7 @@ fun ConversationScreen(
                     }
                 }
                 if (draft.text.isNotBlank() && !state.sending &&
-                    (detail?.deliveryMode == "interactive" || detail?.deliveryMode == "remote_control")) {
+                    hasTerminal(detail?.deliveryMode)) {
                     // Send at once, past the queue — always offered, also while ccc holds the conversation (a limit
                     // wait) with nothing queued yet: a bolt, its meaning is the description read by accessibility.
                     val sendNowLabel = stringResource(R.string.send_immediately)
@@ -442,17 +436,7 @@ fun ConversationScreen(
     when (dialog) {
         "rename" -> RenameDialog(detail?.name.orEmpty(), { actions.rename(it) }) { dialog = null }
         "group" -> GroupPicker(detail?.group?.title, ownGroups, actions.setGroup) { dialog = null }
-        "delete" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_text, detail?.name.orEmpty())) },
-            confirmButton = {
-                TextButton(onClick = { dialog = null; actions.delete() }) {
-                    Text(stringResource(R.string.delete), color = CccColors.Error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.cancel)) } },
-        )
+        "delete" -> DeleteConversationDialog(detail?.name.orEmpty(), { dialog = null }, actions.delete)
     }
 }
 
