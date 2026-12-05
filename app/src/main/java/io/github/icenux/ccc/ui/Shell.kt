@@ -322,49 +322,33 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
         MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) },
     )
     androidx.activity.compose.BackHandler(onBack = onClose)
-    run {
-        val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
-        val none = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        Box(
+    FloatingWindow(
+        onClose, Alignment.BottomEnd,
+        // Above the bottom bar (60 dp and its margins), at the "More" end.
+        place = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 84.dp, top = 12.dp).statusBarsPadding(),
+        scrim = Color.Black.copy(alpha = 0.5f),
+        enter = androidx.compose.animation.slideInVertically { it / 4 } + androidx.compose.animation.fadeIn() +
+            androidx.compose.animation.scaleIn(initialScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+    ) { inside ->
+        HudPanel(
             Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.5f))
-                .clickable(none, indication = null, onClick = onClose),
+                .widthIn(max = 380.dp)
+                .fillMaxWidth()
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.82f).dp)
+                .then(inside),
+            accent = CccColors.Cyan,
+            brackets = false,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            androidx.compose.animation.AnimatedVisibility(
-                shown,
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    // Above the bottom bar (60 dp and its margins), at the "More" end.
-                    .padding(start = 16.dp, end = 16.dp, bottom = 84.dp, top = 12.dp)
-                    .statusBarsPadding(),
-                enter = androidx.compose.animation.slideInVertically { it / 4 } + androidx.compose.animation.fadeIn() +
-                    androidx.compose.animation.scaleIn(initialScale = 0.92f,
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
-            ) {
-                HudPanel(
-                    Modifier
-                        .widthIn(max = 380.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.82f).dp)
-                        // A tap inside isn't one beside it.
-                        .clickable(none, indication = null) {},
-                    accent = CccColors.Cyan,
-                    brackets = false,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        MenuHeader(state, actions, onClose)
-                        var index = 0
-                        Caption(stringResource(R.string.menu_section_ccc), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
-                        places.forEach { entry -> MenuRow(entry, index++, big = true) { onGo(entry.go) } }
-                        Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
-                        system.forEach { entry -> MenuRow(entry, index++, big = false) { onGo(entry.go) } }
-                        Spacer(Modifier.height(8.dp))
-                        MenuFooter(state)
-                    }
-                }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                MenuHeader(state, actions, onClose)
+                var index = 0
+                Caption(stringResource(R.string.menu_section_ccc), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+                places.forEach { entry -> MenuRow(entry, index++, big = true) { onGo(entry.go) } }
+                Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+                system.forEach { entry -> MenuRow(entry, index++, big = false) { onGo(entry.go) } }
+                Spacer(Modifier.height(8.dp))
+                MenuFooter(state)
             }
         }
     }

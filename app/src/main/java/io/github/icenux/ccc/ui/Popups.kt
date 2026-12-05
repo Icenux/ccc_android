@@ -1,9 +1,11 @@
 package io.github.icenux.ccc.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
@@ -50,29 +53,43 @@ import io.github.icenux.ccc.ui.theme.CccColors
 @Composable
 fun TopPopup(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val shown = remember { MutableTransitionState(false).apply { targetState = true } }
-        val none = remember { MutableInteractionSource() }
-        Box(Modifier.fillMaxSize().clickable(none, indication = null, onClick = onDismiss)) {
-            AnimatedVisibility(
-                shown,
-                Modifier.align(Alignment.TopCenter),
-                enter = slideInVertically { -it / 3 } + fadeIn(),
-            ) {
-                HudPanel(
-                    Modifier
-                        .statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .widthIn(max = 600.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.7f).dp)
-                        // A tap inside isn't one beside it.
-                        .clickable(none, indication = null) {},
-                    accent = CccColors.Cyan,
-                    brackets = false,
-                    contentPadding = PaddingValues(12.dp),
-                    content = content,
-                )
-            }
+        FloatingWindow(onDismiss, Alignment.TopCenter, enter = slideInVertically { -it / 3 } + fadeIn()) { inside ->
+            HudPanel(
+                Modifier
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.7f).dp)
+                    .then(inside),
+                accent = CccColors.Cyan,
+                brackets = false,
+                contentPadding = PaddingValues(12.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * What the app's floating windows share (the menu, the search and the bell, the quick look at the tokens): over the
+ * whole screen, darkened by [scrim], the panel comes in by [enter] at [alignment] ([place] is its room there). A tap
+ * beside the panel is [onDismiss]; [panel] is handed the modifier that keeps a tap inside it from being one.
+ */
+@Composable
+internal fun FloatingWindow(
+    onDismiss: () -> Unit,
+    alignment: Alignment,
+    place: Modifier = Modifier,
+    scrim: Color = Color.Transparent,
+    enter: EnterTransition,
+    panel: @Composable (inside: Modifier) -> Unit,
+) {
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    val none = remember { MutableInteractionSource() }
+    Box(Modifier.fillMaxSize().background(scrim).clickable(none, indication = null, onClick = onDismiss)) {
+        AnimatedVisibility(shown, Modifier.align(alignment).then(place), enter = enter) {
+            panel(Modifier.clickable(none, indication = null) {})
         }
     }
 }
