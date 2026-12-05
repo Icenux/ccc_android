@@ -15,8 +15,6 @@ import io.github.icenux.ccc.data.Subagent
 import io.github.icenux.ccc.data.SubagentOptions
 import io.github.icenux.ccc.data.WorkflowTemplate
 import io.github.icenux.ccc.data.Workflows
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,7 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 
 private const val TERMINAL_REFRESH_MS = 1_000L
@@ -394,10 +391,11 @@ class MoreModel(
             while (true) {
                 val client = api()
                 if (visible() && client != null) {
-                    try {
-                        // The lines above the screen change slowly and are heavy: asked for now and then, kept between.
-                        val withHistory = round % TERMINAL_HISTORY_EVERY == 0
-                        round++
+                    // The lines above the screen change slowly and are heavy: asked for now and then, kept between.
+                    val withHistory = round % TERMINAL_HISTORY_EVERY == 0
+                    round++
+                    // A failure (also an answer the app cannot read) is shown above the screen; the watching goes on.
+                    apiFailure {
                         val fetched = client.terminal(id, if (withHistory) TERMINAL_HISTORY_LINES else 0)
                         _terminal.update {
                             if (it?.id != id) it else {
@@ -405,14 +403,7 @@ class MoreModel(
                                 it.copy(terminal = shown, error = null)
                             }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: IOException) {
-                        _terminal.update { if (it?.id == id) it.copy(error = e.message) else it }
-                    } catch (e: SerializationException) {
-                        // An answer the app cannot read: shown like any other failure, the watching goes on.
-                        _terminal.update { if (it?.id == id) it.copy(error = e.message) else it }
-                    }
+                    }?.let { failure -> _terminal.update { if (it?.id == id) it.copy(error = failure.message) else it } }
                 }
                 delay(TERMINAL_REFRESH_MS)
             }

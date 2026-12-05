@@ -383,17 +383,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (Versions.parse(appVersion) == null) return
         releaseChecked = now
         viewModelScope.launch {
-            val latest = try {
-                releases.latest()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                releaseChecked = 0
-                null
-            } catch (e: SerializationException) {
-                releaseChecked = 0
-                null
-            }
+            var latest: AppRelease? = null
+            if (apiFailure { latest = releases.latest() } != null) releaseChecked = 0  // not looked: look again next time
             _newVersion.value = latest?.takeIf { Versions.isNewer(it.version, appVersion) }
         }
     }
@@ -409,38 +400,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Update ccc (it pulls, installs, restarts); success and the reason of a failure both go to [updateOutcome]. */
-    fun applyUpdate() {
-        viewModelScope.launch {
-            val client = api ?: return@launch
-            try {
-                val result = client.applyUpdate()
-                _updateOutcome.value = UpdateOutcome(true, result.message.ifBlank { text(R.string.update_done) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _updateOutcome.value = UpdateOutcome(false, describe(e))
-            } catch (e: SerializationException) {
-                _updateOutcome.value = UpdateOutcome(false, text(R.string.error_unreadable))
-            }
-            delay(3_000)
-            refresh()
-        }
-    }
+    fun applyUpdate() = changeCcc(restart = false, R.string.update_done) { it.applyUpdate() }
 
     /** Restart ccc's services after an upgrade of the package (only while no task runs); the outcome goes to [updateOutcome]. */
-    fun restartCcc() {
+    fun restartCcc() = changeCcc(restart = true, R.string.restart_done) { it.restart() }
+
+    /** [call] updates or restarts ccc; [done] is said when ccc itself says nothing. The list is read again once ccc is back. */
+    private fun changeCcc(restart: Boolean, done: Int, call: suspend (CccApi) -> io.github.icenux.ccc.data.UpdateResult) {
         viewModelScope.launch {
             val client = api ?: return@launch
-            try {
-                val result = client.restart()
-                _updateOutcome.value = UpdateOutcome(true, result.message.ifBlank { text(R.string.restart_done) }, restart = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _updateOutcome.value = UpdateOutcome(false, describe(e), restart = true)
-            } catch (e: SerializationException) {
-                _updateOutcome.value = UpdateOutcome(false, text(R.string.error_unreadable), restart = true)
-            }
+            var said = ""
+            val failure = apiFailure { said = call(client).message }
+            _updateOutcome.value =
+                if (failure == null) UpdateOutcome(true, said.ifBlank { text(done) }, restart)
+                else UpdateOutcome(false, describe(failure), restart)
             delay(3_000)
             refresh()
         }
@@ -477,14 +450,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_appUpdate.value.busy) return
         viewModelScope.launch {
             try {
-                _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING)
-                val file = java.io.File(getApplication<Application>().cacheDir, "app-update/ccc.apk")
-                releases.download(release.apkUrl, file) { _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING, it) }
-                _install.value = file
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _message.value = describe(e)
+                // Not guard {}: a download from GitHub that failed says nothing about whether ccc can be reached.
+                apiFailure {
+                    _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING)
+                    val file = java.io.File(getApplication<Application>().cacheDir, "app-update/ccc.apk")
+                    releases.download(release.apkUrl, file) { _appUpdate.value = AppUpdateState(AppUpdateState.Phase.DOWNLOADING, it) }
+                    _install.value = file
+                }?.let { _message.value = describe(it) }
             } finally {
                 _appUpdate.value = AppUpdateState()
             }
@@ -635,7 +607,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            try {
+            val failure = apiFailure {
                 candidate.status()
                 // A new token replaces the old one on this phone: sign the old device out on ccc, so it
                 // doesn't stay in the list as a phone nobody uses (not when it is the same token).
@@ -646,18 +618,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _servers.value = settings.servers
                 previous?.let { signOutOwnDevice(it) }
                 use(server, token)
-                onDone(true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                // A typed token that ccc doesn't know is not "signed out on the computer".
-                _message.value = if (e is ApiException && e.code == 401) text(R.string.error_token_wrong) else describe(e)
-                onDone(false)
-            } catch (e: SerializationException) {
-                // Something answers there, but not a ccc this app can read: not signed in, and said so.
-                _message.value = text(R.string.error_unreadable)
-                onDone(false)
             }
+            // A typed token that ccc doesn't know is not "signed out on the computer". (Something that answers there
+            // but is no ccc this app can read: not signed in either, and said so.)
+            if (failure != null) {
+                _message.value = if (failure is ApiException && failure.code == 401) text(R.string.error_token_wrong) else describe(failure)
+            }
+            onDone(failure == null)
         }
     }
 
@@ -720,15 +687,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Sign this phone's own (now replaced) device out with the token it had; a failure changes nothing. */
     private suspend fun signOutOwnDevice(old: CccApi) {
-        try {
-            old.devices().firstOrNull { it.current }?.let { old.removeDevice(it.id) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            // The old token no longer works (or ccc is unreachable): nothing to sign out, or no way to.
-        } catch (e: SerializationException) {
-            // An answer this app cannot read: the same, nothing to do about it here.
-        }
+        // The old token no longer works, ccc is unreachable or its answer cannot be read: nothing to sign out, or no way to.
+        apiFailure { old.devices().firstOrNull { it.current }?.let { old.removeDevice(it.id) } }
     }
 
     private val _invite = MutableStateFlow<PairingInvite?>(null)
@@ -754,16 +714,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            try {
-                val paired = unpaired.pair(invite.code, deviceName())
-                connect(invite.server, paired.token, onDone)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                _message.value = if (e is ApiException && e.code == 401) text(R.string.error_pairing) else describe(e)
-                onDone(false)
-            } catch (e: SerializationException) {
-                _message.value = text(R.string.error_unreadable)
+            var token = ""
+            val failure = apiFailure { token = unpaired.pair(invite.code, deviceName()).token }
+            if (failure == null) {
+                connect(invite.server, token, onDone)
+            } else {
+                _message.value = if (failure is ApiException && failure.code == 401) text(R.string.error_pairing) else describe(failure)
                 onDone(false)
             }
         }
@@ -866,7 +822,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         events = viewModelScope.launch {
             var wait = 1_000L
             while (true) {
-                try {
+                val failure = apiFailure {
                     client.events().collect { event ->
                         when (event) {
                             ServerEvent.Connected -> {
@@ -879,20 +835,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             is ServerEvent.Changed -> onChange(event.change)
                         }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: IOException) {
-                    // Only ccc's own refusal ends the stream for good; a 401 of a proxy or a captive portal
-                    // standing in its place (#37) is a ccc that can't be reached now.
-                    if (e is ApiException && e.code == 401 && e.fromCcc) {
-                        _home.update { it.copy(live = false) }
-                        _message.value = describe(e)
-                        return@launch
-                    }
-                    if (e !is ApiException || !e.fromCcc) serverFailed()  // ccc's own answer, even an error, means it is there
-                } catch (e: SerializationException) {
-                    // An unreadable event must not end the stream for good: connect again and reload.
                 }
+                // Only ccc's own refusal ends the stream for good; a 401 of a proxy or a captive portal
+                // standing in its place (#37) is a ccc that can't be reached now.
+                if (failure is ApiException && failure.code == 401 && failure.fromCcc) {
+                    _home.update { it.copy(live = false) }
+                    _message.value = describe(failure)
+                    return@launch
+                }
+                // ccc's own answer, even an error, means it is there. (An unreadable event is no reason to give the
+                // stream up either: connect again and reload.)
+                if (failure is IOException && (failure !is ApiException || !failure.fromCcc)) serverFailed()
                 // Closed or broken: connect again, waiting longer each time.
                 _home.update { it.copy(live = false) }
                 delay(wait)
@@ -1048,15 +1001,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val client = api
                 val interactive = state.detail?.deliveryMode.let { it == "interactive" || it == "remote_control" }
                 if (foreground && client != null && interactive && _screens.value.lastOrNull() == Screen.Conversation(id)) {
-                    val found = try {
-                        io.github.icenux.ccc.data.TerminalPrompts.detect(client.terminal(id).screen)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: IOException) {
-                        null
-                    } catch (e: SerializationException) {
-                        null  // an unreadable answer must not end the watching (nor the app)
-                    }
+                    // A look that failed (the network, an unreadable answer) ends neither the watching nor the app.
+                    var found: io.github.icenux.ccc.data.TerminalPrompt? = null
+                    apiFailure { found = io.github.icenux.ccc.data.TerminalPrompts.detect(client.terminal(id).screen) }
                     _conversation.update { if (it?.id == id && it.prompt != found) it.copy(prompt = found) else it }
                 }
                 delay(PROMPT_POLL_MS)
@@ -1620,24 +1567,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 
     /** Run [block]; a network or API error becomes the snackbar message. True when it went through. */
-    private suspend fun guard(block: suspend () -> Unit): Boolean = try {
-        block()
-        true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: IOException) {
-        _message.value = describe(e)
-        if (e !is ApiException) serverFailed()
-        false
-    } catch (e: SerializationException) {
-        // The server answered, but with something this app cannot read (an older or newer ccc): say so, do not crash.
-        _message.value = text(R.string.error_unreadable)
-        false
+    private suspend fun guard(block: suspend () -> Unit): Boolean {
+        val failure = apiFailure(block) ?: return true
+        _message.value = describe(failure)
+        if (failure is IOException && failure !is ApiException) serverFailed()
+        return false
     }
 
-    private fun describe(e: IOException): String = when {
+    /** A failed call ([apiFailure]) as the person is told it. */
+    private fun describe(e: Exception): String = when {
         e is ApiException && e.code == 401 -> text(R.string.error_token)
         e is ApiException -> e.message ?: text(R.string.error_network)
+        // The server answered, but with something this app cannot read (an older or newer ccc).
+        e is SerializationException -> text(R.string.error_unreadable)
         else -> text(R.string.error_network)
     }
 
