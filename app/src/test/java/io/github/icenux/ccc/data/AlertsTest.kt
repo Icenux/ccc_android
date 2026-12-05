@@ -108,6 +108,47 @@ class AlertsTest {
     }
 
     @Test
+    fun `with Anthropic's list of limits only the ones that apply now count, a model's own too`() {
+        val usage = Usage(
+            // The windows an older app reads: here they disagree with the list, which is what counts.
+            fiveHour = UsageWindow(100.0, "t0"),
+            limits = listOf(
+                LimitUsage("session", 100.0, "t1", active = false),
+                LimitUsage("weekly_all", 100.0, "t2"),
+                LimitUsage("weekly_scoped", 100.0, "t3", model = "Opus"),
+                LimitUsage("weekly_scoped", 40.0, "t4", model = "Sonnet"),
+                LimitUsage("monthly", 100.0, null),
+            ),
+        )
+        val changes = Alerts.changes(emptyList(), emptyList(), emptySet(), usage = usage)
+        assertEquals(
+            listOf(Alert.UsageLimit("7d", "t2"), Alert.UsageLimit("7d", "t3", "Opus"), Alert.UsageLimit("monthly", null)),
+            changes.show,
+        )
+        assertEquals(listOf("l:7d", "l:7d:Opus", "l:monthly"), changes.show.map { it.key })
+        // The model's limit reset, the weekly one not: only its alert goes.
+        val reset = usage.copy(limits = usage.limits.filterNot { it.model == "Opus" })
+        assertEquals(setOf("l:7d:Opus"), Alerts.changes(emptyList(), emptyList(), changes.show.map { it.key }.toSet(), usage = reset).gone)
+    }
+
+    @Test
+    fun `usage credits carry the account past its limits, so none is used up`() {
+        val usage = Usage(fiveHour = UsageWindow(100.0), limits = listOf(LimitUsage("session", 100.0, "t1")), credits = true)
+        assertEquals(emptyList<Alert>(), Alerts.changes(emptyList(), emptyList(), emptySet(), usage = usage).show)
+        assertEquals(setOf("l:5h"), Alerts.changes(emptyList(), emptyList(), setOf("l:5h"), usage = usage).gone)
+        assertEquals(emptyList<Alert>(),
+            Alerts.changes(emptyList(), emptyList(), emptySet(), usage = Usage(sevenDay = UsageWindow(100.0), credits = true)).show)
+    }
+
+    @Test
+    fun `an older ccc without the list is read by its windows, a model's one too`() {
+        val usage = Usage(sevenDay = UsageWindow(20.0, "t1"), perModel = listOf(ModelUsage("Opus", 100.0, "t2")))
+        assertEquals(listOf(Alert.UsageLimit("7d", "t2", "Opus")), Alerts.changes(emptyList(), emptyList(), emptySet(), usage = usage).show)
+        assertEquals(LimitUsage("weekly_all", 20.0, "t1"), usage.applying(LimitUsage.WEEKLY))
+        assertNull(usage.applying(LimitUsage.SESSION))
+    }
+
+    @Test
     fun `a switched off limit kind silences the usage alert too`() {
         val out = Usage(fiveHour = UsageWindow(100.0))
         assertEquals(emptyList<Alert>(), Alerts.changes(emptyList(), emptyList(), emptySet(), kinds = setOf("done"), usage = out).show)

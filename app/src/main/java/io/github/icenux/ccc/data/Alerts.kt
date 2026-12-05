@@ -27,9 +27,12 @@ sealed interface Alert {
         override val kind get() = AlertKind.APPROVAL
     }
 
-    /** The account itself is out of usage in one window ("5h" / "7d"): once per exhausted window. */
-    data class UsageLimit(val window: String, val resetsAt: String?) : Alert {
-        override val key get() = "l:$window"
+    /**
+     * The account itself is out of usage in one limit: once per exhausted limit. [window] is "5h", "7d", or
+     * Anthropic's name of a kind the app doesn't know; [model] is set for the limit of one model only.
+     */
+    data class UsageLimit(val window: String, val resetsAt: String?, val model: String? = null) : Alert {
+        override val key get() = listOfNotNull("l", window, model).joinToString(":")
         override val kind get() = AlertKind.LIMIT
     }
 
@@ -81,9 +84,20 @@ object Alerts {
         return AlertChanges(show = now.filter { it.key !in shown }, gone = shown - keys)
     }
 
-    /** Usage windows that are used up (100 %), whether or not any conversation hit the limit. */
-    private fun exhausted(usage: Usage?): List<Alert> = listOfNotNull(
-        usage?.fiveHour?.takeIf { it.percent >= 100.0 }?.let { Alert.UsageLimit("5h", it.resetsAt) },
-        usage?.sevenDay?.takeIf { it.percent >= 100.0 }?.let { Alert.UsageLimit("7d", it.resetsAt) },
-    )
+    /**
+     * The limits that are used up (100 %), whether or not any conversation hit one: those that apply to the
+     * account now ([Usage.applying] — a model's own limit too, and none that Anthropic lists but doesn't apply).
+     * With usage credits the account goes on past them, so nothing is out (as ccc's limits.exhausted_until).
+     */
+    private fun exhausted(usage: Usage?): List<Alert> {
+        if (usage == null || usage.credits) return emptyList()
+        return usage.applying.filter { it.percent >= 100.0 }.map { limit ->
+            val window = when {
+                limit.kind == LimitUsage.SESSION -> "5h"
+                limit.kind.startsWith("weekly") -> "7d"
+                else -> limit.kind
+            }
+            Alert.UsageLimit(window, limit.resetsAt, limit.model)
+        }.distinctBy { it.key }
+    }
 }

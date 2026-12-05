@@ -249,6 +249,28 @@ data class UsageWindow(val percent: Double, @SerialName("resets_at") val resetsA
 @Serializable
 data class ModelUsage(val model: String, val percent: Double, @SerialName("resets_at") val resetsAt: String? = null)
 
+/**
+ * One limit as Anthropic lists it for the account: [kind] is "session" (the 5-hour window), "weekly_all",
+ * "weekly_scoped" (of one [model]) or whatever comes next; [active] says whether it applies now — which ones
+ * exist and apply depends on the plan and can change.
+ */
+@Serializable
+data class LimitUsage(
+    val kind: String,
+    val percent: Double,
+    @SerialName("resets_at") val resetsAt: String? = null,
+    val active: Boolean = true,
+    val severity: String = "",
+    /** The one model it is a limit of; null: of all of them. */
+    val model: String? = null,
+) {
+    companion object {
+        const val SESSION = "session"
+        const val WEEKLY = "weekly_all"
+        const val WEEKLY_MODEL = "weekly_scoped"
+    }
+}
+
 @Serializable
 data class Usage(
     @SerialName("five_hour") val fiveHour: UsageWindow? = null,
@@ -258,7 +280,30 @@ data class Usage(
     val account: String? = null,
     /** The plan as the account's login says (pro, max, …; unknown: ""). */
     val plan: String = "",
-)
+    /** The plan's tier as the login names it ("default_claude_max_20x"; unknown / older ccc: ""). */
+    val tier: String = "",
+    /** Anthropic's own list of the account's limits; empty: not given (an older ccc, an older answer). */
+    val limits: List<LimitUsage> = emptyList(),
+    /** Usage credits carry the account on past its plan's limits: a limit at 100 % stops nothing. */
+    val credits: Boolean = false,
+) {
+    /**
+     * The limits that apply to the account now, as ccc itself takes them (src/ccc/limits.py): of Anthropic's list
+     * only the active ones; without the list the windows, which is all an older ccc sends.
+     */
+    val applying: List<LimitUsage>
+        get() = if (limits.isNotEmpty()) {
+            limits.filter { it.active }
+        } else {
+            listOfNotNull(
+                fiveHour?.let { LimitUsage(LimitUsage.SESSION, it.percent, it.resetsAt) },
+                sevenDay?.let { LimitUsage(LimitUsage.WEEKLY, it.percent, it.resetsAt) },
+            ) + perModel.map { LimitUsage(LimitUsage.WEEKLY_MODEL, it.percent, it.resetsAt, model = it.model) }
+        }
+
+    /** The limit of [kind] over all models that applies now, or null (the plan has none such). */
+    fun applying(kind: String): LimitUsage? = applying.firstOrNull { it.kind == kind && it.model == null }
+}
 
 @Serializable
 data class LaunchOption(val key: String, val label: String)

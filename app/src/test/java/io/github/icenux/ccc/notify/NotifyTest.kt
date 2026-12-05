@@ -120,6 +120,14 @@ class NotifyTest {
     }
 
     @Test
+    fun `a used up limit of one model names the model`() {
+        assertEquals(context.getString(R.string.usage_limit_5h), WatchService.usageLimitText(context, Alert.UsageLimit("5h", null)))
+        assertEquals("Opus: " + context.getString(R.string.usage_limit_7d),
+            WatchService.usageLimitText(context, Alert.UsageLimit("7d", null, "Opus")))
+        assertEquals("", WatchService.usageLimitText(context, Alert.UsageLimit("monthly", null)))
+    }
+
+    @Test
     fun `an app file that can't be read is a message, not a crash, and leaves no session behind`() {
         ApkInstaller.install(context, File(context.cacheDir, "missing.apk"))
 

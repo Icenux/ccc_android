@@ -388,6 +388,38 @@ class CccApiTest {
     }
 
     @Test
+    fun `reads the limits as Anthropic lists them, and the credits`() = runBlocking {
+        answers["usage"] = 200 to """{"account": "", "plan": "max", "tier": "default_claude_max_20x",
+            "five_hour": null, "seven_day": {"percent": 100.0, "resets_at": "2026-01-05T10:00:00+00:00"}, "per_model": [],
+            "limits": [
+              {"kind": "session", "percent": 12.5, "resets_at": null, "active": false, "severity": "", "model": null},
+              {"kind": "weekly_all", "percent": 100.0, "resets_at": "2026-01-05T10:00:00+00:00", "active": true,
+               "severity": "critical", "model": null},
+              {"kind": "weekly_scoped", "percent": 31.0, "resets_at": "2026-01-05T10:00:00+00:00", "active": true,
+               "severity": "", "model": "Opus"}],
+            "credits": true}"""
+
+        val usage = api().usage()!!
+
+        assertEquals("default_claude_max_20x", usage.tier)
+        assertTrue(usage.credits)
+        assertEquals(listOf("weekly_all", "weekly_scoped"), usage.applying.map { it.kind })
+        assertEquals(LimitUsage("weekly_scoped", 31.0, "2026-01-05T10:00:00+00:00", model = "Opus"), usage.limits[2])
+        assertEquals("critical", usage.applying(LimitUsage.WEEKLY)?.severity)
+        assertNull(usage.applying(LimitUsage.SESSION))
+    }
+
+    @Test
+    fun `an older ccc sends only the windows of the usage`() = runBlocking {
+        answers["usage"] = 200 to """{"five_hour": {"percent": 40.0, "resets_at": null}, "seven_day": null, "per_model": []}"""
+
+        val usage = api().usage()!!
+
+        assertFalse(usage.credits)
+        assertEquals(listOf(LimitUsage("session", 40.0)), usage.applying)
+    }
+
+    @Test
     fun `unknown usage is null`() = runBlocking {
         answers["usage"] = 200 to "null"
         assertNull(api().usage())

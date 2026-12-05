@@ -25,6 +25,7 @@ import io.github.icenux.ccc.data.Alerts
 import io.github.icenux.ccc.data.ApiException
 import io.github.icenux.ccc.data.CccApi
 import io.github.icenux.ccc.data.Change
+import io.github.icenux.ccc.data.LimitUsage
 import io.github.icenux.ccc.data.Pairing
 import io.github.icenux.ccc.data.QuestionWatch
 import io.github.icenux.ccc.data.ServerEvent
@@ -192,8 +193,9 @@ class WatchService : Service() {
                 val status = looked?.status ?: client.status()
                 val needYou = (looked?.waiting ?: client.waiting()).size
                 val limit = listOfNotNull(
-                    usage?.fiveHour?.let { getString(R.string.persistent_limit_5h, it.percent.roundToInt()) },
-                    usage?.sevenDay?.let { getString(R.string.persistent_limit_7d, it.percent.roundToInt()) },
+                    // The limits that apply now: a plan without a 5-hour window shows none (ccc still sends the windows).
+                    usage?.applying(LimitUsage.SESSION)?.let { getString(R.string.persistent_limit_5h, it.percent.roundToInt()) },
+                    usage?.applying(LimitUsage.WEEKLY)?.let { getString(R.string.persistent_limit_7d, it.percent.roundToInt()) },
                 ).joinToString(" · ").ifEmpty { getString(R.string.persistent_limit_unknown) }
                 getString(R.string.persistent_counts, status.conversations, needYou) to limit
             } catch (e: IOException) {
@@ -320,6 +322,17 @@ class WatchService : Service() {
             .setContentTitle(context.getString(R.string.approval_waiting))
             .build()
 
+        /** "The weekly limit is used up.", with the model in front when it is a limit of one model only. */
+        internal fun usageLimitText(context: Context, alert: Alert.UsageLimit): String = listOfNotNull(
+            alert.model,
+            when (alert.window) {
+                "5h" -> context.getString(R.string.usage_limit_5h)
+                "7d" -> context.getString(R.string.usage_limit_7d)
+                // A kind of limit the app has no words for: the title alone says a limit is reached.
+                else -> null
+            },
+        ).joinToString(": ")
+
         /** Shows [alert]; [origin] is the ccc it came from. */
         internal fun post(context: Context, alert: Alert, origin: String) {
             val builder = when (alert) {
@@ -363,8 +376,7 @@ class WatchService : Service() {
                     .setAutoCancel(true)
                 is Alert.UsageLimit -> NotificationCompat.Builder(context, CHANNEL_NEEDS_YOU)
                     .setContentTitle(context.getString(R.string.usage_limit_title))
-                    .setContentText(context.getString(
-                        if (alert.window == "7d") R.string.usage_limit_7d else R.string.usage_limit_5h))
+                    .setContentText(usageLimitText(context, alert))
                     .setContentIntent(openApp(context, null))
                     .setAutoCancel(true)
                 is Alert.NeedsYou -> NotificationCompat.Builder(context, CHANNEL_NEEDS_YOU)
