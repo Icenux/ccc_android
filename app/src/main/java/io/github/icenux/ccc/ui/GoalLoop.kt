@@ -211,7 +211,8 @@ internal fun GoalLoop(goal: Goal, name: String, active: Boolean, onStop: () -> U
             StepRow(
                 stringResource(R.string.goal_round, goal.round),
                 if (running) goal.phaseLabel.ifBlank { stringResource(R.string.goal_running) } else goal.statusLabel,
-                time.orEmpty(),
+                // The whole loop's time is no round's own: for an ended one it stands above only.
+                if (running) time.orEmpty() else "",
                 if (running) Step.RUNNING else Step.DONE,
             )
             if (running && goal.round < goal.maxRounds) {
