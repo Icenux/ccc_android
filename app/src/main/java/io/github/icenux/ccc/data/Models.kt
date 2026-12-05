@@ -22,6 +22,9 @@ data class Status(
 ) {
     /** [update] when it really is one: a look made before ccc was updated is none any more (#84). */
     val pendingUpdate: UpdateInfo? get() = update?.takeIf { it.isNewerThan(version) }
+
+    /** What the update banner is about: [pendingUpdate], and as well an install that runs now or the last one that failed. */
+    val shownUpdate: UpdateInfo? get() = update?.takeIf { it.installing != null || it.installError != null || it.isNewerThan(version) }
 }
 
 @Serializable
@@ -37,6 +40,10 @@ data class UpdateInfo(
     val version: String? = null,
     /** The ccc version that made the look. */
     val installed: String? = null,
+    /** The version ccc is installing right now (an update started from here); null: none, or an older ccc. */
+    val installing: String? = null,
+    /** Why the last install did not make it, in ccc's words; null: none failed, or an older ccc. */
+    @SerialName("install_error") val installError: String? = null,
 ) {
     /** The version on offer, or null when ccc doesn't say (an older ccc sends a commit in [remoteHead]). */
     val offered: String?

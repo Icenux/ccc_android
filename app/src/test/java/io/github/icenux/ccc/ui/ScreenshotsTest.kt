@@ -12,6 +12,7 @@ import io.github.icenux.ccc.data.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.drawToBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
@@ -119,6 +120,28 @@ open class ScreenshotsTest {
         shell(HomeTab.CONVERSATIONS) {
             ConversationsScreen(home.copy(tab = HomeTab.CONVERSATIONS, status = status, waiting = emptyList(), usage = null), ListDetail.DEFAULT,
                 AppRelease("1.2.0", "", ""), SnackbarHostState(), listActions)
+        }
+    }
+
+    private val offered = UpdateInfo(available = true, behind = 1, remoteHead = "0.9.0", version = "0.9.0", installed = "0.8.1", canApply = true)
+
+    @Test
+    fun updateInstalling() = shot(
+        "update_installing", "0.9.0",
+        // While it installs there is nothing to press.
+        act = { compose.onAllNodesWithText(compose.activity.getString(io.github.icenux.ccc.R.string.update_button)).assertCountEquals(0) },
+    ) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp)) {
+            UpdateBanner(offered.copy(installing = "0.9.0"), pending = true) {}
+        }
+    }
+
+    @Test
+    fun updateInstallFailed() = shot("update_install_failed", "exit code 1") {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp)) {
+            UpdateBanner(
+                offered.copy(installError = "Installing ccc 0.9.0 failed (exit code 1) — see update.log; ccc was not updated."), pending = true,
+            ) {}
         }
     }
 

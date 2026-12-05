@@ -93,6 +93,9 @@ private const val SUBAGENTS_POLL_MS = 3_000L
 /** While only events of the stream refresh the list: how often the status and the usage limits are read again anyway. */
 private const val STATUS_EVERY_MS = 30_000L
 private const val USAGE_EVERY_MS = 60_000L
+/** How often, and how many times, the status is read while ccc installs an update (ten minutes in all). */
+private const val INSTALL_LOOK_MS = 5_000L
+private const val INSTALL_LOOKS = 120
 
 /** How often the app looks for a new release when it comes to the foreground. */
 private const val RELEASE_CHECK_MS = 6 * 60 * 60 * 1000L
@@ -423,6 +426,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 else UpdateOutcome(false, describe(failure), restart)
             delay(3_000)
             refresh()
+            followInstall(client)
+        }
+    }
+
+    /**
+     * While ccc installs an update the banner says so, and no event tells how it ended when it failed (ccc doesn't
+     * restart then): the status is looked at until it says. Quietly — once ccc restarts it can't be reached, and
+     * the events stream reads everything anew when it is back.
+     */
+    private suspend fun followInstall(client: CccApi) {
+        var looks = 0
+        while (api === client && _home.value.status?.update?.installing != null && looks++ < INSTALL_LOOKS) {
+            delay(INSTALL_LOOK_MS)
+            val status = optional { client.status() } ?: return
+            if (api === client) _home.update { it.copy(status = status) }
         }
     }
 

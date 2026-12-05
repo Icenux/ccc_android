@@ -61,6 +61,9 @@
     <string name="update_title">Update ccc</string>
     <string name="update_do">Update now</string>
     <string name="update_confirm_hint">ccc installs the new version and restarts. Interactive conversations keep running.</string>
+    <string name="update_installing">Installing ccc %1$s…</string>
+    <string name="update_installing_any">Installing the ccc update…</string>
+    <string name="update_installing_hint">ccc restarts when it is done. Interactive conversations keep running.</string>
     <string name="update_notification_title">ccc update available</string>
     <string name="app_downloading">Downloading…</string>
     <string name="app_update_button">Download and install</string>

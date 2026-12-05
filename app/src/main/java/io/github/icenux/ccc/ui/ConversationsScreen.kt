@@ -322,8 +322,10 @@ private fun ConversationList(
 
 /** What may need you above the lists: who waits, a new ccc, a new app. (The usage limits are in the side menu.) */
 private fun LazyListScope.banners(state: HomeState, newVersion: AppRelease?, actions: ConversationsActions, appUpdate: AppUpdateState) {
-    state.status?.pendingUpdate?.let { update ->
-        item(key = "update") { UpdateBanner(update, actions.applyUpdate) }
+    state.status?.let { status ->
+        status.shownUpdate?.let { update ->
+            item(key = "update") { UpdateBanner(update, pending = status.pendingUpdate != null, actions.applyUpdate) }
+        }
     }
     newVersion?.let { release ->
         item(key = "app-newer") { NewAppBanner(release, appUpdate, actions.updateApp) }
@@ -425,11 +427,15 @@ private fun RestartLine(onRestart: () -> Unit) {
     }
 }
 
-/** Who needs you, most urgent first; a tap opens the first (Alt+N in ccc). */
-/** A new ccc version on origin/main, with the button that updates it (after asking). */
+/**
+ * A new ccc version, with the button that updates it (after asking). While ccc installs one there is nothing to
+ * press, only to wait for; an install that failed says why (in ccc's words) above the button to try again.
+ * [pending]: the update is still on offer ([Status.pendingUpdate]) — without it the banner only tells of the install.
+ */
 @Composable
-private fun UpdateBanner(update: UpdateInfo, onUpdate: () -> Unit) {
+internal fun UpdateBanner(update: UpdateInfo, pending: Boolean, onUpdate: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
+    val installing = update.installing
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = CccColors.Surface),
@@ -437,13 +443,27 @@ private fun UpdateBanner(update: UpdateInfo, onUpdate: () -> Unit) {
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(update.offered?.let { stringResource(R.string.update_available, it) } ?: stringResource(R.string.update_available_any), color = CccColors.Waiting,
-                    fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        installing != null ->
+                            if (installing.isBlank()) stringResource(R.string.update_installing_any)
+                            else stringResource(R.string.update_installing, installing)
+                        !pending -> stringResource(R.string.update_failed_title)
+                        else -> update.offered?.let { stringResource(R.string.update_available, it) } ?: stringResource(R.string.update_available_any)
+                    },
+                    color = CccColors.Waiting, fontWeight = FontWeight.Bold,
+                )
+                if (installing != null) {
+                    Text(stringResource(R.string.update_installing_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+                } else {
+                    update.installError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CccColors.Error) }
+                }
             }
-            TextButton(onClick = { asking = true }) { Text(stringResource(R.string.update_button)) }
+            if (installing == null && pending) TextButton(onClick = { asking = true }) { Text(stringResource(R.string.update_button)) }
         }
     }
-    if (asking) {
+    // The install began while the question stood: nothing to confirm any more.
+    if (asking && installing == null && pending) {
         AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text(stringResource(R.string.update_title)) },
