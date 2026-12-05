@@ -74,7 +74,8 @@ class CccApiTest {
 
     @Test
     fun `plain http is taken only for a private or Tailscale address`() {
-        fun refused(server: String) = runCatching { CccApi(server, "secret") }.exceptionOrNull() is IllegalArgumentException
+        // A kind of its own: the person is told to use https, not that the address is none.
+        fun refused(server: String) = runCatching { CccApi(server, "secret") }.exceptionOrNull() is PlainHttpRefused
         assertTrue(refused("http://8.8.8.8:8737"))
         assertTrue(refused("http://git.example.com"))
         assertTrue(refused("http://git.example.ts.net.evil.example.com/api/v1"))
@@ -85,6 +86,8 @@ class CccApiTest {
         assertFalse(refused("https://git.example.com"))
         // No scheme is https.
         assertFalse(refused("git.example.com"))
+        // What is no address at all stays the plain kind.
+        assertTrue(runCatching { CccApi(" ", "secret") }.exceptionOrNull().let { it is IllegalArgumentException && it !is PlainHttpRefused })
     }
 
     @Test

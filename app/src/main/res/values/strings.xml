@@ -138,6 +138,7 @@
     <string name="error_qr">That is not a ccc QR code. Use the one from ccc api pair.</string>
     <string name="error_pairing">The QR code is wrong, used or has run out. Make a new one (ccc api pair).</string>
     <string name="error_server_address">That isn\'t an address.</string>
+    <string name="error_server_http">Plain http works only inside a private network or the tailnet (Tailscale). Anywhere else use https://.</string>
 
     <!-- Round 1: managing conversations -->
     <string name="conversations">Conversations</string>

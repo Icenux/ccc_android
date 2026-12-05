@@ -24,6 +24,7 @@ import io.github.icenux.ccc.data.NewConversation
 import io.github.icenux.ccc.data.Pairing
 import io.github.icenux.ccc.data.PairingInvite
 import io.github.icenux.ccc.data.Permission
+import io.github.icenux.ccc.data.PlainHttpRefused
 import io.github.icenux.ccc.data.PromptPreset
 import io.github.icenux.ccc.data.SearchHit
 import io.github.icenux.ccc.data.Session
@@ -610,7 +611,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Try the server and token; keep them when ccc answers. */
     fun connect(server: String, token: String, onDone: (Boolean) -> Unit) {
         val candidate = runCatching { CccApi(server, token) }.getOrElse {
-            _message.value = text(R.string.error_server_address)
+            _message.value = addressProblem(it)
             onDone(false)
             return
         }
@@ -635,6 +636,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onDone(failure == null)
         }
     }
+
+    /** Why [CccApi] took no address: one that is none, or plain http to where it may not go. */
+    private fun addressProblem(e: Throwable): String =
+        text(if (e is PlainHttpRefused) R.string.error_server_http else R.string.error_server_address)
 
     private val _servers = MutableStateFlow(settings.servers)
     /** Every ccc this phone is signed in to (#80); [server] is the one in use. */
@@ -717,7 +722,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val invite = _invite.value ?: return
         _invite.value = null
         val unpaired = runCatching { CccApi(invite.server) }.getOrElse {
-            _message.value = text(R.string.error_server_address)
+            _message.value = addressProblem(it)
             onDone(false)
             return
         }

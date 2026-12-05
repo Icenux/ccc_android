@@ -136,6 +136,7 @@
     <string name="error_qr">To není QR kód ccc. Použij ten z ccc api pair.</string>
     <string name="error_pairing">QR kód je špatný, už použitý nebo vypršel. Vytvoř nový (ccc api pair).</string>
     <string name="error_server_address">To není adresa.</string>
+    <string name="error_server_http">Nešifrované http jde jen v soukromé síti nebo v tailnetu (Tailscale). Jinde použij https://.</string>
 
     <!-- Kolo 1: správa konverzací -->
     <string name="conversations">Konverzace</string>
