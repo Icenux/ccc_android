@@ -1,8 +1,12 @@
 package io.github.icenux.ccc.data
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Which terminals are read for a question while the app is closed, and what is made of them. */
@@ -101,6 +105,43 @@ class QuestionWatchTest {
         failing.clear()
         screens[1] = quiet
         assertEquals(emptyList<Int>(), look(null))
+    }
+
+    @Test
+    fun `which conversations have a terminal is known from the last look at all of them`() {
+        assertFalse(watch.hasTerminal(1))  // nothing is known yet
+        look(null)
+        assertTrue(watch.hasTerminal(1))
+        assertFalse(watch.hasTerminal(3))  // headless
+        assertFalse(watch.hasTerminal(4))  // archived
+        assertFalse(watch.hasTerminal(9))
+        watch.forget()
+        assertFalse(watch.hasTerminal(1))
+    }
+
+    @Test
+    fun `a conversation is looked at once more only after the events about it stopped`() = runBlocking {
+        val pauses = mutableListOf<CompletableDeferred<Unit>>()
+        val looked = mutableListOf<Int>()
+        val late = LateLook(this, { CompletableDeferred<Unit>().also { pauses += it }.await() }) { looked += it }
+        late.after(listOf(1))
+        yield()
+        // Another event about it: the wait starts anew, the first one comes to nothing.
+        late.after(listOf(1))
+        yield()
+        pauses[0].complete(Unit)
+        yield()
+        assertEquals(emptyList<Int>(), looked)
+        pauses[1].complete(Unit)
+        yield()
+        assertEquals(listOf(1), looked)
+        // Each waits on its own; one that is gone is not looked at.
+        late.after(listOf(2, 3))
+        yield()
+        late.forget(listOf(2))
+        pauses.drop(2).forEach { it.complete(Unit) }
+        yield()
+        assertEquals(listOf(1, 3), looked)
     }
 
     @Test
