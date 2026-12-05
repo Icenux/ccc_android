@@ -36,14 +36,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +68,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
 import io.github.icenux.ccc.ui.theme.CccColors
-import io.github.icenux.ccc.ui.theme.CccFonts
 import io.github.icenux.ccc.ui.theme.effects
 
 // --- glow -------------------------------------------------------------------------------------------------
@@ -483,14 +480,24 @@ fun Modifier.staggeredEntry(index: Int, distance: Dp = 14.dp): Modifier {
 
 // --- tabs ---------------------------------------------------------------------------------------------------------
 
-/** A row of tabs in a frame: the chosen one is filled cyan. */
+/**
+ * A row of tabs in a frame: the chosen one is filled cyan. [leading] draws before a tab's label (a dot, say); it is
+ * told the tab and whether it is the chosen one.
+ */
 @Composable
-fun HudTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+fun HudTabs(
+    labels: List<String>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    height: Dp = 46.dp,
+    leading: @Composable (index: Int, on: Boolean) -> Unit = { _, _ -> },
+    onSelect: (Int) -> Unit,
+) {
     val shape = RoundedCornerShape(6.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(height)
             .clip(shape)
             .background(CccColors.Surface, shape)
             .border(1.dp, CccColors.Line, shape)
@@ -509,7 +516,11 @@ fun HudTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, 
                     .clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) CccColors.Background else CccColors.Dim, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    leading(i, on)
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) CccColors.Background else CccColors.Dim,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

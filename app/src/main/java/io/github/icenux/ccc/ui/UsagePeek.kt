@@ -1,19 +1,13 @@
 package io.github.icenux.ccc.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,31 +39,20 @@ internal fun UsagePeekWindow(
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
-    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
-    val none = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(none, indication = null, onClick = onClose),
-    ) {
-        androidx.compose.animation.AnimatedVisibility(
-            shown,
-            Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                // Under the top bar, at the end of its buttons.
-                .padding(start = 16.dp, end = 16.dp, top = 64.dp),
-            enter = fadeIn() + scaleIn(initialScale = 0.92f, transformOrigin = TransformOrigin(1f, 0f)),
+    FloatingWindow(
+        onClose, Alignment.TopEnd,
+        // Under the top bar, at the end of its buttons.
+        place = Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 64.dp),
+        scrim = Color.Black.copy(alpha = 0.35f),
+        enter = fadeIn() + scaleIn(initialScale = 0.92f, transformOrigin = TransformOrigin(1f, 0f)),
+    ) { inside ->
+        HudPanel(
+            Modifier.widthIn(max = 340.dp).fillMaxWidth().then(inside),
+            accent = CccColors.Cyan,
+            brackets = false,
+            contentPadding = PaddingValues(16.dp),
         ) {
-            HudPanel(
-                Modifier.widthIn(max = 340.dp).fillMaxWidth().clickable(none, indication = null) {},
-                accent = CccColors.Cyan,
-                brackets = false,
-                contentPadding = PaddingValues(16.dp),
-            ) {
-                PeekContent(detail, peek, onConnect)
-            }
+            PeekContent(detail, peek, onConnect)
         }
     }
 }
