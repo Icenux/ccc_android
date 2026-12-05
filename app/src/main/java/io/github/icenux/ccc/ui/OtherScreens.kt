@@ -363,9 +363,9 @@ fun NewConversationSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            SwitchRow(stringResource(R.string.remote_control), stringResource(R.string.remote_control_help), remote) { remote = it }
-            SwitchRow(stringResource(R.string.auto_continue), stringResource(R.string.auto_continue_help), autoContinue) { autoContinue = it }
-            SwitchRow(stringResource(R.string.worktree), stringResource(R.string.worktree_help), worktree && worktreeFits,
+            SwitchRow(stringResource(R.string.remote_control), remote, help = stringResource(R.string.remote_control_help)) { remote = it }
+            SwitchRow(stringResource(R.string.auto_continue), autoContinue, help = stringResource(R.string.auto_continue_help)) { autoContinue = it }
+            SwitchRow(stringResource(R.string.worktree), worktree && worktreeFits, help = stringResource(R.string.worktree_help),
                 enabled = worktreeFits) { worktree = it }
             Row { Caption(stringResource(R.string.first_message), Modifier.weight(1f)); Caption(stringResource(R.string.new_optional)) }
             OutlinedTextField(
@@ -653,17 +653,6 @@ private fun chipColors() = FilterChipDefaults.filterChipColors(
     selectedContainerColor = CccColors.Selection,
     selectedLabelColor = Color.White,
 )
-
-@Composable
-private fun SwitchRow(label: String, help: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(label, color = if (enabled) CccColors.Text else CccColors.Faint)
-            Text(help, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
-        }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
-    }
-}
 
 /** A phone signed out before: when it joined and was last seen, and when and how it was signed out. Read only. */
 @Composable

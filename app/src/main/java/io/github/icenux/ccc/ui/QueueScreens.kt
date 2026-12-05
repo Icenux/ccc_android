@@ -29,7 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,8 +85,8 @@ fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifie
             }
             item {
                 Column {
-                    SwitchLine(stringResource(R.string.task_paused), queue.paused, actions.paused)
-                    SwitchLine(stringResource(R.string.auto_continue), queue.autoContinue, actions.autoContinue)
+                    SwitchRow(stringResource(R.string.task_paused), queue.paused, Modifier.padding(vertical = 4.dp), onChange = actions.paused)
+                    SwitchRow(stringResource(R.string.auto_continue), queue.autoContinue, Modifier.padding(vertical = 4.dp), onChange = actions.autoContinue)
                 }
             }
             if (queue.tasks.isEmpty()) {
@@ -110,15 +109,7 @@ fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifie
         TaskDialog(task, onClose = { editing = null }) { text, whenText, done -> actions.edit(task.id, text, whenText, done) }
     }
     if (adding) {
-        TaskDialog(null, onClose = { adding = false }, onSave = actions.add)
-    }
-}
-
-@Composable
-private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = CccColors.Text)
-        Switch(checked = checked, onCheckedChange = onChange)
+        TaskDialog(null, onClose = { adding = false }) { _, text, whenText, done -> actions.add(text, whenText, done) }
     }
 }
 

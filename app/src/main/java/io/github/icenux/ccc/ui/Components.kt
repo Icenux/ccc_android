@@ -212,3 +212,26 @@ internal fun contextColor(context: io.github.icenux.ccc.data.ContextFill) = when
     "warn" -> CccColors.Amber
     else -> CccColors.Muted
 }
+/**
+ * A label with a switch at its end, for an on/off choice; [help] is a line under the label. The label's look is the
+ * caller's ([style], [color]: unspecified takes what the place around it has).
+ */
+@Composable
+internal fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    help: String? = null,
+    enabled: Boolean = true,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    color: Color = CccColors.Text,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = if (help != null) 12.dp else 0.dp)) {
+            Text(label, style = style, color = if (enabled) color else CccColors.Faint)
+            if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}

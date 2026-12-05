@@ -689,9 +689,5 @@ private fun NotifyCategoriesDialog(
 
 /** A phone-only on/off choice in the settings (applies at once, apart from Save). */
 @Composable
-private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
+private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchRow(label, checked, style = MaterialTheme.typography.bodyMedium, color = Color.Unspecified, onChange = onChange)
