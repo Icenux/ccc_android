@@ -72,42 +72,69 @@ enum class ConversationStatus {
     }
 }
 
-@Serializable
-data class Conversation(
-    val id: Int,
-    val name: String,
-    val path: String,
-    val status: String,
-    @SerialName("delivery_mode") val deliveryMode: String,
-    val archived: Boolean = false,
-    val paused: Boolean = false,
-    @SerialName("auto_continue") val autoContinue: Boolean = true,
-    val pending: Int = 0,
-    @SerialName("tokens_today") val tokensToday: Long = 0,
-    @SerialName("needs_approval") val needsApproval: Boolean = false,
-    val unseen: Boolean = false,
-    @SerialName("last_error") val lastError: String? = null,
-    @SerialName("next_retry_at") val nextRetryAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null,
-    val group: Group? = null,
-    val git: GitState? = null,
-    val goal: GoalBrief? = null,
+/**
+ * What ccc tells of a conversation both in the list ([Conversation]) and when it is opened ([ConversationDetail]):
+ * ccc builds the second from the first, so what is made of these fields is here once.
+ */
+interface ConversationFields {
+    val id: Int
+    val name: String
+    val path: String
+    /** The queue's own state; [state] is the one to show. */
+    val status: String
+    val deliveryMode: String
+    val archived: Boolean
+    val paused: Boolean
+    val pending: Int
+    val unseen: Boolean
+    val lastError: String?
+    val nextRetryAt: String?
+    val group: Group?
     /** An interactive Claude Code is working in its terminal (older ccc: absent = false). */
-    @SerialName("live_busy") val liveBusy: Boolean = false,
+    val liveBusy: Boolean
     /** How full its context window is, from Claude Code's status line (older ccc / not reported: null). */
-    val context: ContextFill? = null,
+    val context: ContextFill?
     /** The model Claude Code works with, as its status line names it ("Opus 4.7"; not reported: null). */
-    val model: String? = null,
-    /** The Claude account it runs under ("" = the one ccc was started with; older ccc: absent). */
-    val account: String = "",
+    val model: String?
+    /** The Claude account it runs under ("" = the one ccc was started with; an older ccc may not say: null). */
+    val account: String?
     /** That account's colour, #rrggbb (none / older ccc: null): its name is shown in it, as in the TUI (ccc #362). */
-    @SerialName("account_color") val accountColor: String? = null,
-) {
+    val accountColor: String?
+    /** Tokens it used today. */
+    val tokensToday: Long
+
     val state: ConversationStatus get() = effectiveState(status, liveBusy)
 
     /** [accountColor] as an opaque ARGB colour; null when there is none or it isn't #rrggbb. */
     val accountArgb: Int? get() = argbOf(accountColor)
 }
+
+@Serializable
+data class Conversation(
+    override val id: Int,
+    override val name: String,
+    override val path: String,
+    override val status: String,
+    @SerialName("delivery_mode") override val deliveryMode: String,
+    override val archived: Boolean = false,
+    override val paused: Boolean = false,
+    @SerialName("auto_continue") val autoContinue: Boolean = true,
+    override val pending: Int = 0,
+    @SerialName("tokens_today") override val tokensToday: Long = 0,
+    @SerialName("needs_approval") val needsApproval: Boolean = false,
+    override val unseen: Boolean = false,
+    @SerialName("last_error") override val lastError: String? = null,
+    @SerialName("next_retry_at") override val nextRetryAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    override val group: Group? = null,
+    val git: GitState? = null,
+    val goal: GoalBrief? = null,
+    @SerialName("live_busy") override val liveBusy: Boolean = false,
+    override val context: ContextFill? = null,
+    override val model: String? = null,
+    override val account: String = "",
+    @SerialName("account_color") override val accountColor: String? = null,
+) : ConversationFields
 
 /** "#rrggbb" → opaque ARGB; null for anything else. */
 fun argbOf(hex: String?): Int? =
@@ -197,38 +224,31 @@ data class Permission(
 
 @Serializable
 data class ConversationDetail(
-    val id: Int,
-    val name: String,
-    val path: String,
-    val status: String,
-    @SerialName("delivery_mode") val deliveryMode: String,
+    override val id: Int,
+    override val name: String,
+    override val path: String,
+    override val status: String,
+    @SerialName("delivery_mode") override val deliveryMode: String,
     /** The Claude Code session whose transcript is shown; /clear makes a new one. */
     @SerialName("session_id") val sessionId: String? = null,
-    val archived: Boolean = false,
-    val paused: Boolean = false,
-    val pending: Int = 0,
-    val unseen: Boolean = false,
-    @SerialName("last_error") val lastError: String? = null,
-    @SerialName("next_retry_at") val nextRetryAt: String? = null,
-    val group: Group? = null,
+    override val archived: Boolean = false,
+    override val paused: Boolean = false,
+    override val pending: Int = 0,
+    override val unseen: Boolean = false,
+    @SerialName("last_error") override val lastError: String? = null,
+    @SerialName("next_retry_at") override val nextRetryAt: String? = null,
+    override val group: Group? = null,
     val flags: String = "",
     @SerialName("remote_control_url") val remoteControlUrl: String? = null,
     val queued: List<Queued> = emptyList(),
     val permissions: List<Permission> = emptyList(),
-    @SerialName("live_busy") val liveBusy: Boolean = false,
-    val context: ContextFill? = null,
-    /** The model Claude Code works with, as its status line names it ("Opus 4.7"; not reported: null). */
-    val model: String? = null,
-    /** The Claude account it runs under ("" = the one ccc was started with; older ccc: null). */
-    val account: String? = null,
-    /** That account's colour, #rrggbb (none: null). */
-    @SerialName("account_color") val accountColor: String? = null,
-    /** Tokens it used today. */
-    @SerialName("tokens_today") val tokensToday: Long = 0,
-) {
-    val state: ConversationStatus get() = effectiveState(status, liveBusy)
-    val accountArgb: Int? get() = argbOf(accountColor)
-}
+    @SerialName("live_busy") override val liveBusy: Boolean = false,
+    override val context: ContextFill? = null,
+    override val model: String? = null,
+    override val account: String? = null,
+    @SerialName("account_color") override val accountColor: String? = null,
+    @SerialName("tokens_today") override val tokensToday: Long = 0,
+) : ConversationFields
 
 /** One transcript event: kind is "human", "assistant_text", "tool_call" or "tool_result". */
 @Serializable
