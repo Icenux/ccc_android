@@ -1482,46 +1482,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 
     /**
-     * What each list of the new conversation was asked for last (the folder and the account): an answer for another
-     * folder — an earlier, slower one — is not the list of the one typed now.
+     * One of the new conversation's lists that belong to a folder and an account: where the state keeps what it was
+     * loaded for ([shownFor]) and the list itself ([show]), and what it was asked for last ([wanted]) — an answer for
+     * another folder (an earlier, slower one) is not the list of the one typed now.
      */
-    private var sessionsWanted = ""
-    private var mcpWanted = ""
-    private var agentsWanted = ""
-
-    fun loadSessions(path: String) {
-        val client = api ?: return
-        val key = _newConversation.value.loadedFor(path)
-        if (path.isNotBlank()) sessionsWanted = key
-        if (path.isBlank() || _newConversation.value.sessionsFor == key) return
-        val account = _newConversation.value.account
-        viewModelScope.launch {
-            val sessions = folderCall(path, { sessionsWanted == key }) { client.sessions(path, account) }
-            _newConversation.update { if (it.account == account && sessionsWanted == key) it.copy(sessions = sessions, sessionsFor = key) else it }
-        }
+    private class FolderList<T>(
+        val shownFor: (NewConversationState) -> String,
+        val show: (NewConversationState, List<T>, String) -> NewConversationState,
+    ) {
+        var wanted = ""
     }
 
-    fun loadMcpServers(path: String) {
-        val client = api ?: return
-        val key = _newConversation.value.loadedFor(path)
-        if (path.isNotBlank()) mcpWanted = key
-        if (path.isBlank() || _newConversation.value.mcpFor == key) return
-        val account = _newConversation.value.account
-        viewModelScope.launch {
-            val servers = folderCall(path, { mcpWanted == key }) { client.mcpServers(path, account) }
-            _newConversation.update { if (it.account == account && mcpWanted == key) it.copy(mcpServers = servers, mcpFor = key) else it }
-        }
-    }
+    private val sessionList = FolderList<Session>({ it.sessionsFor }) { s, found, key -> s.copy(sessions = found, sessionsFor = key) }
+    private val mcpList = FolderList<String>({ it.mcpFor }) { s, found, key -> s.copy(mcpServers = found, mcpFor = key) }
+    private val agentList =
+        FolderList<io.github.icenux.ccc.data.AgentBrief>({ it.agentsFor }) { s, found, key -> s.copy(agents = found, agentsFor = key) }
 
-    fun loadAgents(path: String) {
+    fun loadSessions(path: String) = loadFor(sessionList, path) { client, account -> client.sessions(path, account) }
+
+    fun loadMcpServers(path: String) = loadFor(mcpList, path) { client, account -> client.mcpServers(path, account) }
+
+    fun loadAgents(path: String) = loadFor(agentList, path) { client, account -> client.agentsOf(path, account) }
+
+    private fun <T> loadFor(list: FolderList<T>, path: String, call: suspend (CccApi, String?) -> List<T>) {
         val client = api ?: return
-        val key = _newConversation.value.loadedFor(path)
-        if (path.isNotBlank()) agentsWanted = key
-        if (path.isBlank() || _newConversation.value.agentsFor == key) return
-        val account = _newConversation.value.account
+        val state = _newConversation.value
+        val key = state.loadedFor(path)
+        if (path.isNotBlank()) list.wanted = key
+        if (path.isBlank() || list.shownFor(state) == key) return
+        val account = state.account
         viewModelScope.launch {
-            val agents = folderCall(path, { agentsWanted == key }) { client.agentsOf(path, account) }
-            _newConversation.update { if (it.account == account && agentsWanted == key) it.copy(agents = agents, agentsFor = key) else it }
+            val found = folderCall(path, { list.wanted == key }) { call(client, account) }
+            _newConversation.update { if (it.account == account && list.wanted == key) list.show(it, found, key) else it }
         }
     }
 
