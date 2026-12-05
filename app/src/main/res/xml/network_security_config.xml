@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed: ccc on a private network or the tailnet usually has no certificate, and Tailscale
+  encrypts the way there. This file can't name ranges of addresses (10.0.0.0/8, 100.64.0.0/10 …), so the gate
+  is in the app: data.Cleartext lets plain http go only to such an address, everything else needs https.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -23,6 +23,9 @@ object Ansi {
     // An OSC (ESC ] … BEL or ESC \\), e.g. the hyperlink "ESC ] 8 ; id=… ; url ST": dropped whole, the linked text stays.
     private val ESCAPE = Regex("\u001b\\][^\u0007\u001b]*(?:\u0007|\u001b\\\\)?|\u001b\\[([0-9;:?]*)([A-Za-z])|\u001b[()*+][0-9A-Za-z]|\u001b[^\\[]")
 
+    /** [text] without any escape: what is left is what the terminal would print. */
+    fun strip(text: String): String = ESCAPE.replace(text, "")
+
     fun parse(raw: String): List<Segment> {
         // ⏵ (U+23F5) has no glyph in Android's fonts: it showed as an empty box. ▶ is everywhere.
         val text = raw.replace('⏵', '▶').replace('⏴', '◀')

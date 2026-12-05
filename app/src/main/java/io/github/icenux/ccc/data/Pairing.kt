@@ -22,8 +22,8 @@ object Pairing {
     }
 
     /**
-     * Whether [server] may be signed in to from a QR code: https, or plain http only to a private or
-     * Tailscale address (what `ccc api pair --server` can give), and no user:password@ in front of the host.
+     * Whether [server] may be signed in to from a QR code: https, or plain http only where [Cleartext] lets it
+     * (a private or Tailscale address, what `ccc api pair --server` can give), and no user:password@ in front of the host.
      * Anyone can print a QR code, so the app also shows the host and asks before it pairs.
      */
     fun trusted(server: String): Boolean {
@@ -31,7 +31,7 @@ object Pairing {
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) return false
         if (url.encodedQuery != null || url.fragment != null) return false
         if (url.encodedPath.trimEnd('/') !in setOf("", "/api/v1")) return false
-        return url.isHttps || isPrivate(url.host)
+        return url.isHttps || Cleartext.allowed(url.host)
     }
 
     /**
@@ -40,12 +40,4 @@ object Pairing {
      */
     fun origin(server: String): String? =
         CccApi.baseUrl(server)?.let { "${it.scheme}://${it.host}:${it.port}" }
-
-    private fun isPrivate(host: String): Boolean {
-        if (host == "localhost") return true
-        val octets = host.split('.').map { it.toIntOrNull() ?: return false }
-        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
-        val (a, b) = octets
-        return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 100 && b in 64..127)
-    }
 }

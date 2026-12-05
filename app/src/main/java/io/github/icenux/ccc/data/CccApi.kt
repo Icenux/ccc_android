@@ -38,6 +38,8 @@ private const val STREAM_SILENCE_SECONDS = 45L
  * ccc's HTTP API (src/ccc/api.py) at [server] — e.g.
  * https://computer.tailnet.ts.net, with or without /api/v1 — signed in
  * with [token] (`ccc api token`, or the one POST /pair gave this phone).
+ * Throws IllegalArgumentException for a [server] that is no address, or a plain http one outside a private
+ * network ([Cleartext]).
  */
 class CccApi(
     server: String,
@@ -46,7 +48,10 @@ class CccApi(
     /** Called (on any thread) when ccc refuses the token with 401: this phone was signed out on the computer. */
     private val onUnauthorized: () -> Unit = {},
 ) {
-    private val base: HttpUrl = baseUrl(server) ?: throw IllegalArgumentException(server)
+    // Plain http only where Cleartext lets it: whatever way the address came (typed, scanned, saved), the token
+    // never leaves readable for anywhere else.
+    private val base: HttpUrl = baseUrl(server)?.takeIf { it.isHttps || Cleartext.allowed(it.host) }
+        ?: throw IllegalArgumentException(server)
     // The events stream stays open, but ccc sends a keepalive every 15 s: three missed ones mean the connection
     // died silently (sleeping phone, Wi-Fi/Tailscale switch). Without a timeout it hung for ever, showed "live"
     // and the conversation stayed "working" long after Claude Code had finished (#36).
@@ -310,7 +315,7 @@ class CccApi(
         "model" to JsonPrimitive(a.model), "prompt" to JsonPrimitive(a.prompt), *more,
     )
 
-    /** A new agent file (admin devices only); never overwrites one. */
+    /** A new agent file; never overwrites one. */
     suspend fun createSubagent(a: Subagent, path: String): Subagent =
         post("agents", subagentFields(a, path, "scope" to JsonPrimitive(a.scope), "name" to JsonPrimitive(a.name)))
 
@@ -522,7 +527,10 @@ class CccApi(
             ignoreUnknownKeys = true
             encodeDefaults = true
         }
-        private val defaultClient = OkHttpClient.Builder()
+        // No redirect is followed: ccc's API sends none, and one would take the request (http is allowed inside a
+        // private network) to wherever somebody in between points it.
+        private val defaultClient = Cleartext.guard(OkHttpClient.Builder())
+            .followRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
