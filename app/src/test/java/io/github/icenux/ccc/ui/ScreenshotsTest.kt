@@ -472,29 +472,28 @@ open class ScreenshotsTest {
         androidx.compose.foundation.layout.Column(
             Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp),
         ) {
-            SetupContent(Modifier, "computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, { _, _ -> }, { _, _, _ -> }, {}, {},
-                showLanguage = false, servers = servers, onAddServer = {})
+            SetupContent(Modifier, SetupState("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, servers = servers),
+                SetupActions(addServer = {}), showLanguage = false)
         }
     }
 
     @Test
     fun setup() = shot("setup", "ccc") {
-        SetupScreen("", false, false, ListDetail.DEFAULT, { _, _ -> }, SnackbarHostState(), null, { _, _, _ -> }, {}, {})
+        SetupScreen(SetupState("", false, false, ListDetail.DEFAULT), SetupActions(), SnackbarHostState(), null)
     }
 
     @Test
     fun connection() = shot("connection", "computer.tailnet") {
-        SetupScreen("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, { _, _ -> }, SnackbarHostState(), {}, { _, _, _ -> }, {}, {},
-            devices = listOf(
-                io.github.icenux.ccc.data.Device(1, "Pixel 8", lastSeenAt = "2026-10-30T12:01:00", lastIp = "100.64.0.7", current = true),
-                io.github.icenux.ccc.data.Device(2, "Redmi Note 13", lastSeenAt = "2026-10-29T07:54:00", lastIp = "100.64.0.9"),
-            ))
+        val devices = listOf(
+            io.github.icenux.ccc.data.Device(1, "Pixel 8", lastSeenAt = "2026-10-30T12:01:00", lastIp = "100.64.0.7", current = true),
+            io.github.icenux.ccc.data.Device(2, "Redmi Note 13", lastSeenAt = "2026-10-29T07:54:00", lastIp = "100.64.0.9"),
+        )
+        SetupScreen(SetupState("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, devices = devices), SetupActions(), SnackbarHostState(), {})
     }
 
     @Test
     fun conversationListDetails() = shot("list_details", "computer.tailnet", scrollTo = io.github.icenux.ccc.R.string.detail_path) {
-        SetupScreen("computer.tailnet.ts.net", true, true, setOf(ListDetail.GIT), { _, _ -> },
-            SnackbarHostState(), {}, { _, _, _ -> }, {}, {})
+        SetupScreen(SetupState("computer.tailnet.ts.net", true, true, setOf(ListDetail.GIT)), SetupActions(), SnackbarHostState(), {})
     }
 
     @Test
