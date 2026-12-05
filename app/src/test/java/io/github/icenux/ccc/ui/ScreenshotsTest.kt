@@ -10,8 +10,9 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.icenux.ccc.data.Language
 import io.github.icenux.ccc.data.Settings
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.view.drawToBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
@@ -115,10 +116,32 @@ open class ScreenshotsTest {
             available = true, behind = 1, remoteHead = "0.9.0", version = "0.9.0", installed = "0.8.1", canApply = true,
             commits = listOf("- Rate limiting for the orders API", "- Fixed the login redirect", "- Dashboard: git state"),
         )
-        val status = home.status!!.copy(update = update, androidBuild = 6)
+        val status = home.status!!.copy(update = update)
         shell(HomeTab.CONVERSATIONS) {
             ConversationsScreen(home.copy(tab = HomeTab.CONVERSATIONS, status = status, waiting = emptyList(), usage = null), ListDetail.DEFAULT,
                 AppRelease("1.2.0", "", ""), SnackbarHostState(), listActions)
+        }
+    }
+
+    private val offered = UpdateInfo(available = true, behind = 1, remoteHead = "0.9.0", version = "0.9.0", installed = "0.8.1", canApply = true)
+
+    @Test
+    fun updateInstalling() = shot(
+        "update_installing", "0.9.0",
+        // While it installs there is nothing to press.
+        act = { compose.onAllNodesWithText(compose.activity.getString(io.github.icenux.ccc.R.string.update_button)).assertCountEquals(0) },
+    ) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp)) {
+            UpdateBanner(offered.copy(installing = "0.9.0"), pending = true) {}
+        }
+    }
+
+    @Test
+    fun updateInstallFailed() = shot("update_install_failed", "exit code 1") {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp)) {
+            UpdateBanner(
+                offered.copy(installError = "Installing ccc 0.9.0 failed (exit code 1) — see update.log; ccc was not updated."), pending = true,
+            ) {}
         }
     }
 
@@ -449,29 +472,28 @@ open class ScreenshotsTest {
         androidx.compose.foundation.layout.Column(
             Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp),
         ) {
-            SetupContent(Modifier, "computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, { _, _ -> }, { _, _, _ -> }, {}, {},
-                showLanguage = false, servers = servers, onAddServer = {})
+            SetupContent(Modifier, SetupState("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, servers = servers),
+                SetupActions(addServer = {}), showLanguage = false)
         }
     }
 
     @Test
     fun setup() = shot("setup", "ccc") {
-        SetupScreen("", false, false, ListDetail.DEFAULT, { _, _ -> }, SnackbarHostState(), null, { _, _, _ -> }, {}, {})
+        SetupScreen(SetupState("", false, false, ListDetail.DEFAULT), SetupActions(), SnackbarHostState(), null)
     }
 
     @Test
     fun connection() = shot("connection", "computer.tailnet") {
-        SetupScreen("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, { _, _ -> }, SnackbarHostState(), {}, { _, _, _ -> }, {}, {},
-            devices = listOf(
-                io.github.icenux.ccc.data.Device(1, "Pixel 8", lastSeenAt = "2026-10-30T12:01:00", lastIp = "100.64.0.7", current = true),
-                io.github.icenux.ccc.data.Device(2, "Redmi Note 13", lastSeenAt = "2026-10-29T07:54:00", lastIp = "100.64.0.9"),
-            ))
+        val devices = listOf(
+            io.github.icenux.ccc.data.Device(1, "Pixel 8", lastSeenAt = "2026-10-30T12:01:00", lastIp = "100.64.0.7", current = true),
+            io.github.icenux.ccc.data.Device(2, "Redmi Note 13", lastSeenAt = "2026-10-29T07:54:00", lastIp = "100.64.0.9"),
+        )
+        SetupScreen(SetupState("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, devices = devices), SetupActions(), SnackbarHostState(), {})
     }
 
     @Test
     fun conversationListDetails() = shot("list_details", "computer.tailnet", scrollTo = io.github.icenux.ccc.R.string.detail_path) {
-        SetupScreen("computer.tailnet.ts.net", true, true, setOf(ListDetail.GIT), { _, _ -> },
-            SnackbarHostState(), {}, { _, _, _ -> }, {}, {})
+        SetupScreen(SetupState("computer.tailnet.ts.net", true, true, setOf(ListDetail.GIT)), SetupActions(), SnackbarHostState(), {})
     }
 
     @Test

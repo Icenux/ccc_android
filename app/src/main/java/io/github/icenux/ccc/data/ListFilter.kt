@@ -35,7 +35,8 @@ data class ListFilter(val states: Set<Char> = emptySet(), val words: List<String
         private fun statesOf(c: Conversation): Set<Char> = buildSet {
             if (c.state == ConversationStatus.RUNNING) add(WORKING)
             if (c.needsApproval) add(APPROVAL)
-            if (c.state == ConversationStatus.BLOCKED_ERROR) add(ERROR)
+            // The queue's own state, as in ccc's filter: one stopped on an error stays findable while Claude works in it.
+            if (ConversationStatus.of(c.status) == ConversationStatus.BLOCKED_ERROR) add(ERROR)
             if (c.unseen) add(UNSEEN)
         }
     }

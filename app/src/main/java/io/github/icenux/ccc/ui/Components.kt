@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
 import io.github.icenux.ccc.data.ConversationStatus
+import io.github.icenux.ccc.data.LimitUsage
 import io.github.icenux.ccc.data.Permission
 import io.github.icenux.ccc.data.Usage
 import io.github.icenux.ccc.ui.theme.CccColors
@@ -155,14 +156,27 @@ fun ApprovalCard(
     }
 }
 
-/** The usage limits: 5-hour and 7-day windows. */
+/**
+ * The usage limits that apply to the account now ([Usage.applying]) — the ones the alerts and the lasting
+ * notification go by: a model's own limit too, none that Anthropic lists but doesn't apply (ccc still sends the
+ * 5-hour window to a plan that has none), and a word when usage credits carry the account past them.
+ */
 @Composable
 fun UsageCard(usage: Usage, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        usage.fiveHour?.let { UsageWithReset(stringResource(R.string.usage_five_hour), it.percent, it.resetsAt) }
-        usage.sevenDay?.let { UsageWithReset(stringResource(R.string.usage_seven_day), it.percent, it.resetsAt) }
-        usage.perModel.forEach { UsageWithReset(it.model, it.percent, it.resetsAt) }
+        usage.applying.forEach { UsageWithReset(limitLabel(it), it.percent, it.resetsAt) }
+        if (usage.credits) {
+            Text(stringResource(R.string.usage_credits), style = MaterialTheme.typography.labelSmall, color = CccColors.Dim)
+        }
     }
+}
+
+/** A model's own limit by the model, the others by their window; a kind the app has no words for as Anthropic names it. */
+@Composable
+private fun limitLabel(limit: LimitUsage): String = limit.model ?: when {
+    limit.kind == LimitUsage.SESSION -> stringResource(R.string.usage_five_hour)
+    limit.kind.startsWith("weekly") -> stringResource(R.string.usage_seven_day)
+    else -> limit.kind.replace('_', ' ')
 }
 
 /** A limit's bar with, under it, when that limit resets (and how long that is from now). */

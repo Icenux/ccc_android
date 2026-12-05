@@ -31,6 +31,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
  */
 class ApiException(val code: Int, message: String?, val fromCcc: Boolean = false) : IOException(message)
 
+/**
+ * The address is one, but plain http to somewhere [Cleartext] doesn't let it go. A kind of its own, so that the
+ * person is told what to do about it (https, or the tailnet) and not that what they typed is no address.
+ */
+class PlainHttpRefused(server: String) : IllegalArgumentException(server)
+
 /** ccc sends a keepalive every 15 s; the events stream silent for this long is dead. */
 private const val STREAM_SILENCE_SECONDS = 45L
 
@@ -38,8 +44,8 @@ private const val STREAM_SILENCE_SECONDS = 45L
  * ccc's HTTP API (src/ccc/api.py) at [server] — e.g.
  * https://computer.tailnet.ts.net, with or without /api/v1 — signed in
  * with [token] (`ccc api token`, or the one POST /pair gave this phone).
- * Throws IllegalArgumentException for a [server] that is no address, or a plain http one outside a private
- * network ([Cleartext]).
+ * Throws IllegalArgumentException for a [server] that is no address, and its [PlainHttpRefused] for a plain http
+ * one outside a private network ([Cleartext]).
  */
 class CccApi(
     server: String,
@@ -50,8 +56,8 @@ class CccApi(
 ) {
     // Plain http only where Cleartext lets it: whatever way the address came (typed, scanned, saved), the token
     // never leaves readable for anywhere else.
-    private val base: HttpUrl = baseUrl(server)?.takeIf { it.isHttps || Cleartext.allowed(it.host) }
-        ?: throw IllegalArgumentException(server)
+    private val base: HttpUrl = (baseUrl(server) ?: throw IllegalArgumentException(server))
+        .also { if (!it.isHttps && !Cleartext.allowed(it.host)) throw PlainHttpRefused(server) }
     // The events stream stays open, but ccc sends a keepalive every 15 s: three missed ones mean the connection
     // died silently (sleeping phone, Wi-Fi/Tailscale switch). Without a timeout it hung for ever, showed "live"
     // and the conversation stayed "working" long after Claude Code had finished (#36).
