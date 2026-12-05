@@ -1,5 +1,6 @@
 package io.github.icenux.ccc.notify
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
@@ -7,8 +8,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sun.net.httpserver.HttpServer
 import io.github.icenux.ccc.R
+import io.github.icenux.ccc.data.Alert
 import io.github.icenux.ccc.data.Pairing
+import io.github.icenux.ccc.data.PromptOption
 import io.github.icenux.ccc.data.Settings
+import io.github.icenux.ccc.data.TerminalPrompt
 import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
@@ -92,6 +96,27 @@ class NotifyTest {
         assertEquals(emptySet<String>(), alerts())
         assertEquals(emptySet<String>(), settings.shownAlerts)
         assertEquals(listOf(WatchService.WATCH_ID), manager.activeNotifications.map { it.id })
+    }
+
+    @Test
+    fun `a question in a terminal is a notification of the approvals' channel that keeps its text off a locked screen`() {
+        val question = Alert.Question(4, "shop-api", TerminalPrompt("Run the tests?",
+            listOf(PromptOption(1, "Yes", true), PromptOption(2, "No", false))))
+
+        WatchService.post(context, question, "https://git.example.ts.net:443")
+
+        val shown = manager.activeNotifications.single { it.id == WatchService.ALERT_ID }
+        assertEquals(question.key, shown.tag)
+        val notification = shown.notification
+        assertEquals(WatchService.CHANNEL_APPROVALS, notification.channelId)
+        assertEquals("shop-api", notification.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Run the tests?", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        assertEquals(context.getString(R.string.approval_waiting),
+            notification.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+        assertNull(notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT))
+        // A tap opens its conversation.
+        assertEquals(4, shadowOf(notification.contentIntent).savedIntent.getIntExtra(WatchService.EXTRA_CONVERSATION, -1))
     }
 
     @Test

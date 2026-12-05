@@ -29,6 +29,28 @@ class AlertsTest {
     }
 
     @Test
+    fun `a question in a terminal is told once, the next one again, and goes when it is answered`() {
+        fun question(text: String) = Alert.Question(4, "shop-api", TerminalPrompt(text,
+            listOf(PromptOption(1, "Yes", true), PromptOption(2, "No", false))))
+        val first = Alerts.changes(emptyList(), emptyList(), emptySet(), questions = listOf(question("Run the tests?")))
+        assertEquals(listOf<Alert>(question("Run the tests?")), first.show)
+        val shown = first.show.map { it.key }.toSet()
+        // The same question still on the screen (also when the ❯ moved): nothing new.
+        val moved = Alert.Question(4, "shop-api", TerminalPrompt("Run the tests?",
+            listOf(PromptOption(1, "Yes", false), PromptOption(2, "No", true))))
+        assertEquals(emptyList<Alert>(), Alerts.changes(emptyList(), emptyList(), shown, questions = listOf(moved)).show)
+        // Another question of the same conversation: the first goes, this one is told.
+        val next = Alerts.changes(emptyList(), emptyList(), shown, questions = listOf(question("Commit it?")))
+        assertEquals(listOf<Alert>(question("Commit it?")), next.show)
+        assertEquals(shown, next.gone)
+        // Answered: taken away.
+        assertEquals(shown, Alerts.changes(emptyList(), emptyList(), shown).gone)
+        // It goes with the approvals in the settings.
+        assertEquals(emptyList<Alert>(),
+            Alerts.changes(emptyList(), emptyList(), emptySet(), kinds = setOf(AlertKind.DONE), questions = listOf(question("Run?"))).show)
+    }
+
+    @Test
     fun `a new ccc version is told once, and again for the next one`() {
         val update = UpdateInfo(available = true, behind = 3, remoteHead = "a1b2c3d")
         val first = Alerts.changes(emptyList(), emptyList(), emptySet(), update)
