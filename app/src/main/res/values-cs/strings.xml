@@ -22,7 +22,6 @@
     <string name="sign_out_other">Zařízení %1$s bude hned odhlášeno a jeho token přestane platit.</string>
     <string name="sign_out_this">%1$s je tento telefon. Bude odhlášen a bude nutné ho znovu spárovat.</string>
     <string name="sign_out_this_phone">Tento telefon bude odhlášen z ccc. Bude nutné ho znovu spárovat.</string>
-    <string name="setup_connected_to">Připojeno k %1$s</string>
     <string name="pair_title">Přihlásit se k tomuto ccc?</string>
     <string name="pair_text">QR kód patří k %1$s. QR kód si může vytisknout kdokoli — pokračuj jen tehdy, je-li to tvůj počítač.</string>
     <string name="pair_other">Teď jsi přihlášený k %1$s; tohle ho nahradí.</string>
@@ -157,13 +156,7 @@
     <string name="filter_hint">Hledat</string>
     <string name="filter_by_state">Filtr podle stavu</string>
     <string name="dashboard">Dashboard</string>
-    <string name="dashboard_conversations">konverzací</string>
-    <string name="dashboard_running">běží</string>
-    <string name="dashboard_pending">ve frontě</string>
-    <string name="dashboard_blocked">zablokováno</string>
-    <string name="dashboard_waiting">čeká na tebe</string>
     <string name="dashboard_tokens">tokenů dnes</string>
-    <string name="tokens_today_short">dnes %1$s tokenů</string>
     <string name="filter_nothing">Nic nenalezeno.</string>
     <string name="filter_working">pracuje</string>
     <string name="filter_approval">schválení</string>
@@ -237,7 +230,6 @@
     <string name="prompt_presets">Přednastavené prompty</string>
     <string name="prompt_presets_hint">⏎ se odešle hned, ✎ se vloží do pole pro zprávu. V ccc Alt+1 … 9.</string>
     <string name="prompt_queued">Zařazeno pro relaci.</string>
-    <string name="refresh">Načíst znovu</string>
     <string name="reject">Zamítnout</string>
     <string name="reserve_off">Bez rezervy využití — úkoly ve frontě můžou vyčerpat celý limit.</string>
     <string name="reserve_on">Tvoje rezerva: úkoly ve frontě čekají při %1$d %% okna.</string>
@@ -294,7 +286,6 @@
     <string name="note_name_hint">Může začínat složkou: napady/api</string>
     <string name="note_text">Text (Markdown)</string>
     <string name="note_preview">Náhled</string>
-    <string name="note_write">Psát</string>
     <string name="note_rename">Přejmenovat</string>
     <string name="note_delete_title">Smazat poznámku</string>
     <string name="note_delete_text">Smazat poznámku %1$s? Soubor se přesune do složky deleted-notes u ccc na počítači, nemaže se.</string>
@@ -404,7 +395,6 @@
     <!-- Redesign: sci-fi HUD, spodní lišta a postranní menu (#13) -->
     <string name="nav_dashboard">Přehled</string>
     <string name="nav_chats">Konverzace</string>
-    <string name="menu">Menu</string>
     <string name="close">Zavřít</string>
     <string name="menu_section_ccc">ccc</string>
     <string name="menu_section_system">Systém</string>
