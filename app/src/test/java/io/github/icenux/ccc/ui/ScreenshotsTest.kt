@@ -115,7 +115,7 @@ open class ScreenshotsTest {
             available = true, behind = 1, remoteHead = "0.9.0", version = "0.9.0", installed = "0.8.1", canApply = true,
             commits = listOf("- Rate limiting for the orders API", "- Fixed the login redirect", "- Dashboard: git state"),
         )
-        val status = home.status!!.copy(update = update, androidBuild = 6)
+        val status = home.status!!.copy(update = update)
         shell(HomeTab.CONVERSATIONS) {
             ConversationsScreen(home.copy(tab = HomeTab.CONVERSATIONS, status = status, waiting = emptyList(), usage = null), ListDetail.DEFAULT,
                 AppRelease("1.2.0", "", ""), SnackbarHostState(), listActions)

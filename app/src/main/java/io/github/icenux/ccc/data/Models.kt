@@ -17,8 +17,6 @@ data class Status(
     @SerialName("needs_approval") val needsApproval: Int,
     /** A new ccc version on origin/main; null when ccc isn't looking. */
     val update: UpdateInfo? = null,
-    /** Kept for older apps: ccc's checkout's app build (the app now looks at GitHub's releases). */
-    @SerialName("android_build") val androidBuild: Int = 0,
     /** ccc was upgraded under its running processes (apt upgrade): they run the old code until restarted. */
     @SerialName("restart_needed") val restartNeeded: Boolean = false,
 ) {
@@ -32,7 +30,6 @@ data class UpdateInfo(
     val behind: Int = 0,
     @SerialName("remote_head") val remoteHead: String? = null,
     val commits: List<String> = emptyList(),
-    val android: Boolean = false,
     val error: String? = null,
     @SerialName("can_apply") val canApply: Boolean = false,
     val reason: String? = null,

@@ -60,7 +60,6 @@
     <string name="update_button">Update</string>
     <string name="update_title">Update ccc</string>
     <string name="update_do">Update now</string>
-    <string name="update_android">The Android app changed too — it comes as a new release.</string>
     <string name="update_confirm_hint">ccc installs the new version and restarts. Interactive conversations keep running.</string>
     <string name="update_notification_title">ccc update available</string>
     <string name="app_downloading">Downloading…</string>

@@ -439,9 +439,6 @@ private fun UpdateBanner(update: UpdateInfo, onUpdate: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(update.offered?.let { stringResource(R.string.update_available, it) } ?: stringResource(R.string.update_available_any), color = CccColors.Waiting,
                     fontWeight = FontWeight.Bold)
-                if (update.android) {
-                    Text(stringResource(R.string.update_android), style = MaterialTheme.typography.bodySmall, color = CccColors.Title)
-                }
             }
             TextButton(onClick = { asking = true }) { Text(stringResource(R.string.update_button)) }
         }

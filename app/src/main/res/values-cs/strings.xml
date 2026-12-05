@@ -58,7 +58,6 @@
     <string name="update_button">Aktualizovat</string>
     <string name="update_title">Aktualizovat ccc</string>
     <string name="update_do">Aktualizovat teď</string>
-    <string name="update_android">Změnila se i Android aplikace — přijde jako nové vydání.</string>
     <string name="update_confirm_hint">ccc nainstaluje novou verzi a restartuje se. Interaktivní konverzace běží dál.</string>
     <string name="update_notification_title">Je dostupná aktualizace ccc</string>
     <string name="app_downloading">Stahuji…</string>

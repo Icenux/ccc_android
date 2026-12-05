@@ -190,7 +190,7 @@ class CccApiTest {
             "android": true, "error": null, "checked_at": "2026-10-30T12:00:00", "can_apply": false,
             "reason": "A task is running (shop)"}}"""
         val status = api().status()
-        assertEquals(7, status.androidBuild)
+        // "android_build" and "android" are what an older ccc still sends: nothing reads them, nothing breaks on them.
         assertEquals(2, status.update?.behind)
         assertEquals("A task is running (shop)", status.update?.reason)
         assertEquals(false, status.update?.canApply)
