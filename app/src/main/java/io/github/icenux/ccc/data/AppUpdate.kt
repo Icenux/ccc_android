@@ -76,7 +76,7 @@ fun apkName(version: String): String = "ccc_${version.removePrefix("v")}.apk"
  */
 class ReleaseApi(
     private val repo: String = "Icenux/ccc_android",
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = Cleartext.guard(OkHttpClient.Builder())
         .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .build(),

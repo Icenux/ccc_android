@@ -30,6 +30,8 @@ class CccApiTest {
     private lateinit var server: HttpServer
     private val seen = CopyOnWriteArrayList<Seen>()
     private val answers = mutableMapOf<String, Pair<Int, String>>()
+    /** Path to the Location its answer carries. */
+    private val redirects = mutableMapOf<String, String>()
 
     /** Set: the events stream stays open after its first event (as ccc's does) until this is counted down. */
     private var holdEvents: CountDownLatch? = null
@@ -62,12 +64,45 @@ class CccApiTest {
             return
         }
         val (code, answer) = answers[path] ?: (404 to """{"error": "Not found."}""")
+        redirects[path]?.let { exchange.responseHeaders.add("Location", it) }
         val bytes = answer.toByteArray()
         exchange.sendResponseHeaders(code, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
     }
 
     private fun api(token: String = "secret") = CccApi("http://127.0.0.1:${server.address.port}", token)
+
+    @Test
+    fun `plain http is taken only for a private or Tailscale address`() {
+        fun refused(server: String) = runCatching { CccApi(server, "secret") }.exceptionOrNull() is IllegalArgumentException
+        assertTrue(refused("http://8.8.8.8:8737"))
+        assertTrue(refused("http://git.example.com"))
+        assertTrue(refused("http://git.example.ts.net.evil.example.com/api/v1"))
+        assertTrue(refused("http://100.128.0.1:8737"))
+        assertFalse(refused("http://100.64.0.7:8737"))
+        assertFalse(refused("http://192.168.1.20:8737/api/v1"))
+        assertFalse(refused("http://git.example.ts.net:8737"))
+        assertFalse(refused("https://git.example.com"))
+        // No scheme is https.
+        assertFalse(refused("git.example.com"))
+    }
+
+    @Test
+    fun `a redirect is an error and is not followed, so the token goes nowhere else`() = runBlocking {
+        answers["status"] = 302 to ""
+        redirects["status"] = "http://127.0.0.1:${server.address.port}/api/v1/elsewhere"
+        answers["elsewhere"] = 200 to """{"version": "1.0.0", "language": "en", "daemon_running": true,
+            "conversations": 0, "running": 0, "needs_approval": 0}"""
+        var signedOut = false
+
+        val error = runCatching { CccApi("http://127.0.0.1:${server.address.port}", "secret") { signedOut = true }.status() }
+            .exceptionOrNull() as ApiException
+
+        assertEquals(302, error.code)
+        assertFalse(error.fromCcc)
+        assertFalse(signedOut)
+        assertEquals(listOf("/api/v1/status"), seen.map { it.uri })
+    }
 
     @Test
     fun `reads live_busy and takes it as false from an older ccc`() = runBlocking {
