@@ -226,7 +226,7 @@ fun ConversationScreen(
                     Box {
                         FrameIconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more), tint = CccColors.Dim) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (detail.deliveryMode == "interactive" || detail.deliveryMode == "remote_control") {
+                            if (hasTerminal(detail.deliveryMode)) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.terminal)) },
                                     onClick = { menu = false; actions.terminal() })
                             }
@@ -313,7 +313,7 @@ fun ConversationScreen(
                     }
                 }
                 if (draft.text.isNotBlank() && !state.sending &&
-                    (detail?.deliveryMode == "interactive" || detail?.deliveryMode == "remote_control")) {
+                    hasTerminal(detail?.deliveryMode)) {
                     // Send at once, past the queue — always offered, also while ccc holds the conversation (a limit
                     // wait) with nothing queued yet: a bolt, its meaning is the description read by accessibility.
                     val sendNowLabel = stringResource(R.string.send_immediately)

@@ -246,6 +246,12 @@ internal fun prependOlder(shown: List<Message>, older: List<Message>): List<Mess
 internal fun withoutNewConversation(stack: List<Screen>): List<Screen> =
     stack.filterIndexed { i, screen -> i == 0 || screen != Screen.NewConversation }
 
+/**
+ * Claude Code runs in a terminal ccc can type into (an interactive or a remote-control conversation): it has the
+ * terminal screen, "send now", and questions asked on that screen.
+ */
+internal fun hasTerminal(deliveryMode: String?): Boolean = deliveryMode == "interactive" || deliveryMode == "remote_control"
+
 data class SearchState(val query: String = "", val hits: List<SearchHit> = emptyList(), val searching: Boolean = false)
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -999,7 +1005,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val state = _conversation.value
                 if (state?.id != id) return@launch
                 val client = api
-                val interactive = state.detail?.deliveryMode.let { it == "interactive" || it == "remote_control" }
+                val interactive = hasTerminal(state.detail?.deliveryMode)
                 if (foreground && client != null && interactive && _screens.value.lastOrNull() == Screen.Conversation(id)) {
                     // A look that failed (the network, an unreadable answer) ends neither the watching nor the app.
                     var found: io.github.icenux.ccc.data.TerminalPrompt? = null
