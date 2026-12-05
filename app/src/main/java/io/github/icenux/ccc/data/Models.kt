@@ -159,9 +159,14 @@ data class ContextFill(
     private fun compact(n: Int) = if (n >= 1000) "${(n + 500) / 1000}k" else n.toString()
 }
 
-/** The queue's state, but an idle conversation whose terminal Claude is working counts as running (as in ccc's TUI). */
+/**
+ * The queue's state, but a conversation whose terminal Claude is working counts as running whatever the queue
+ * says — as everywhere in ccc: its list (layout.queue_marker), its filter (list_filter) and what it sends as the
+ * overview's "now" (overview.state_of). This is the one place the app derives it, so the list, the "working"
+ * filter and the Overview page never say the opposite of one conversation.
+ */
 fun effectiveState(status: String, liveBusy: Boolean): ConversationStatus =
-    ConversationStatus.of(status).let { if (liveBusy && it == ConversationStatus.IDLE) ConversationStatus.RUNNING else it }
+    if (liveBusy) ConversationStatus.RUNNING else ConversationStatus.of(status)
 
 /** Its latest goal loop for the list: while it runs and for a day after it ended (`goal` is null otherwise). */
 @Serializable
