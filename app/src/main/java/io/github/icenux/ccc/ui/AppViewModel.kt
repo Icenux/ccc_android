@@ -1536,7 +1536,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * A folder-specific call; a 403 means the folder is not allowed (not the role): remember the server's words —
+     * A folder-specific call; a 403 means the folder is not allowed: remember the server's words —
      * while the answer is still [wanted] (a late one for a folder typed before says nothing about this one).
      */
     private suspend fun <T> folderCall(path: String, wanted: () -> Boolean, block: suspend () -> List<T>): List<T> = try {

@@ -44,7 +44,7 @@ import io.github.icenux.ccc.data.SubagentOptions
 import io.github.icenux.ccc.ui.theme.CccColors
 import io.github.icenux.ccc.ui.theme.CccFonts
 
-/** What the agents screen can do; every change needs an admin device (ccc answers 403 to the others). */
+/** What the agents screen can do. */
 class SubagentsActions(
     val back: () -> Unit,
     /** Show the agents of this folder ("" = only the user's). */
