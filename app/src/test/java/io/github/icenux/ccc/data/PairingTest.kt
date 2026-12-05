@@ -22,6 +22,12 @@ class PairingTest {
         assertEquals("http://100.64.0.7:8737", invite("http://100.64.0.7:8737")?.server)
         assertEquals("https://git.example.ts.net:8737", invite("https://git.example.ts.net:8737")?.server)
         assertNull(invite("http://8.8.8.8:8737"))
+        // Plain http: only a private or Tailscale address, or a MagicDNS name (Cleartext).
+        assertEquals("http://192.168.1.20:8737", invite("http://192.168.1.20:8737")?.server)
+        assertEquals("http://git.example.ts.net:8737", invite("http://git.example.ts.net:8737")?.server)
+        assertNull(invite("http://100.128.0.1:8737"))
+        assertNull(invite("http://git.example.ts.net.evil.example.com:8737"))
+        assertNull(invite("http://10.0.0.1@evil.example.com:8737"))
         assertNull(invite("https://git.example.ts.net/somewhere/else"))
         assertNull(invite("https://git.example.ts.net/?next=evil"))
         assertNull(invite("https://git.example.ts.net/#evil"))

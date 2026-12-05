@@ -2,7 +2,6 @@ package io.github.icenux.ccc.data
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
 /** A ccc (TUI) this phone is signed in to (#80): its address and this phone's token there. */
 @Serializable
@@ -17,13 +16,12 @@ data class SavedServer(val server: String, val token: String) {
 
 /** The list of servers kept on the phone, as rules apart from where it is stored. */
 object Servers {
-    private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(SavedServer.serializer())
 
     fun decode(text: String?): List<SavedServer> =
-        text?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+        text?.let { runCatching { CccApi.json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
 
-    fun encode(servers: List<SavedServer>): String = json.encodeToString(serializer, servers)
+    fun encode(servers: List<SavedServer>): String = CccApi.json.encodeToString(serializer, servers)
 
     /** [list] with [server] in it: in the place of the same ccc (its new token), else added at the end. */
     fun put(list: List<SavedServer>, server: SavedServer): List<SavedServer> {
