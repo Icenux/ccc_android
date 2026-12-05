@@ -48,6 +48,13 @@ object Elapsed {
     fun runningSince(messages: List<Message>): Instant? =
         messages.lastOrNull { it.kind == "human" }?.let { instant(it.time) }
 
+    /** The seconds from [start] to [end], two of ccc's ISO times; null when either can't be read or the end comes first. */
+    fun between(start: String?, end: String?): Long? {
+        val from = instant(start) ?: return null
+        val to = instant(end) ?: return null
+        return (to.epochSecond - from.epochSecond).takeIf { it >= 0 }
+    }
+
     /** 12 s, 2 min 14 s, 1 h 05 min. */
     fun text(seconds: Long): String {
         val s = seconds.coerceAtLeast(0)
