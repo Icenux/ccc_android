@@ -1093,30 +1093,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun send(text: String, onSent: () -> Unit) {
-        val state = _conversation.value ?: return
-        val client = api ?: return
-        if (text.isBlank() || state.sending) return
-        _conversation.update { it?.copy(sending = true) }
-        viewModelScope.launch {
-            val sent = guard {
-                client.send(state.id, text)
-                reloadConversation(state.id)
-            }
-            _conversation.update { it?.copy(sending = false) }
-            if (sent) onSent()
-        }
-    }
+    /** Into the conversation's queue: Claude gets it when its turn comes. */
+    fun send(text: String, onSent: () -> Unit) = deliver(text, onSent) { client, id -> client.send(id, text) }
 
     /** Not into the queue but straight into the session, with Claude Code's "send now": Claude looks at it at once (it interrupts or backgrounds its work). */
-    fun sendNow(text: String, onSent: () -> Unit) {
+    fun sendNow(text: String, onSent: () -> Unit) =
+        deliver(text, onSent) { client, id -> client.terminalPaste(id, text, true, now = true) }
+
+    /** [text] to the open conversation by [call], one at a time; [onSent] once ccc took it and the chat shows it. */
+    private fun deliver(text: String, onSent: () -> Unit, call: suspend (CccApi, Int) -> Unit) {
         val state = _conversation.value ?: return
         val client = api ?: return
         if (text.isBlank() || state.sending) return
         _conversation.update { it?.copy(sending = true) }
         viewModelScope.launch {
             val sent = guard {
-                client.terminalPaste(state.id, text, true, now = true)
+                call(client, state.id)
                 reloadConversation(state.id)
             }
             _conversation.update { it?.copy(sending = false) }
