@@ -24,6 +24,7 @@ import io.github.icenux.ccc.data.AlertChanges
 import io.github.icenux.ccc.data.Alerts
 import io.github.icenux.ccc.data.ApiException
 import io.github.icenux.ccc.data.CccApi
+import io.github.icenux.ccc.data.LateLook
 import io.github.icenux.ccc.data.Change
 import io.github.icenux.ccc.data.LimitUsage
 import io.github.icenux.ccc.data.Pairing
@@ -123,13 +124,30 @@ class WatchService : Service() {
                 }
             }
         }
+        // A dialog Claude Code draws a moment after the event that told of it: its terminal is read once more when
+        // the conversation has gone quiet, not only by the look made every minute.
+        val late = LateLook(scope, { delay(LATE_LOOK_MS) }) { id ->
+            try {
+                check(api, settings, origin, questions, Change(conversations = listOf(id)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "late look failed", e)
+            }
+        }
         var wait = 2_000L
         while (true) {
             try {
                 api.events().collect { event ->
                     wait = 2_000L
-                    // Just connected: anything may have happened meanwhile, so every terminal is looked at.
-                    check(api, settings, origin, questions, (event as? ServerEvent.Changed)?.change)
+                    val change = (event as? ServerEvent.Changed)?.change
+                    // Just connected (no change): anything may have happened meanwhile, so every terminal is looked at.
+                    check(api, settings, origin, questions, change)
+                    if (change != null) {
+                        late.forget(change.removed)
+                        // Only where there is a terminal to read (and none at all with the questions switched off).
+                        late.after(change.conversations.filter(questions::hasTerminal))
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -226,6 +244,8 @@ class WatchService : Service() {
         const val CHANNEL_NEEDS_YOU = "needs_you"
         const val SETTLE_MS = 4_000L
         const val RECHECK_MS = 60_000L
+        /** How long a conversation is quiet before its terminal is read once more (see [LateLook]). */
+        const val LATE_LOOK_MS = 5_000L
         private const val TAG = "WatchService"
         const val WATCH_ID = 1
         const val ALERT_ID = 2

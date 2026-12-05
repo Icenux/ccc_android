@@ -214,8 +214,8 @@ private fun SubagentCreateDialog(state: SubagentsState, actions: SubagentsAction
     val customLabel = stringResource(R.string.subagent_start_custom)
     val scopes = (if (hasFolder) listOf(Subagent.SCOPE_PROJECT to stringResource(R.string.subagent_scope_project_here)) else emptyList()) +
         (Subagent.SCOPE_USER to stringResource(R.string.subagent_scope_user_all))
-    val tools = if (custom) options?.access?.firstOrNull { it.key == access }?.tools else template?.tools
-    val model = if (custom) options?.effort?.firstOrNull { it.key == effort }?.model.orEmpty() else template?.model.orEmpty()
+    val tools = if (custom) options?.access?.firstOrNull { it.key == access }?.tools else template.tools
+    val model = if (custom) options?.effort?.firstOrNull { it.key == effort }?.model.orEmpty() else template.model
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text(stringResource(R.string.subagent_add)) },
@@ -245,7 +245,7 @@ private fun SubagentCreateDialog(state: SubagentsState, actions: SubagentsAction
                     item { Picker(stringResource(R.string.subagent_effort), effort, options.effort.map { it.key to it.label }) { effort = it } }
                 } else {
                     item {
-                        Text(stringResource(R.string.subagent_template_summary, template?.tools?.joinToString(", ").orEmpty(), template?.model.orEmpty()),
+                        Text(stringResource(R.string.subagent_template_summary, template.tools.joinToString(", "), template.model),
                             style = MaterialTheme.typography.labelMedium, color = CccColors.Muted)
                     }
                 }

@@ -58,8 +58,10 @@
     <string name="update_button">Aktualizovat</string>
     <string name="update_title">Aktualizovat ccc</string>
     <string name="update_do">Aktualizovat teď</string>
-    <string name="update_android">Změnila se i Android aplikace — přijde jako nové vydání.</string>
     <string name="update_confirm_hint">ccc nainstaluje novou verzi a restartuje se. Interaktivní konverzace běží dál.</string>
+    <string name="update_installing">Instaluje se ccc %1$s…</string>
+    <string name="update_installing_any">Instaluje se aktualizace ccc…</string>
+    <string name="update_installing_hint">Po dokončení se ccc restartuje. Interaktivní konverzace běží dál.</string>
     <string name="update_notification_title">Je dostupná aktualizace ccc</string>
     <string name="app_downloading">Stahuji…</string>
     <string name="app_update_button">Stáhnout a nainstalovat</string>
@@ -79,6 +81,7 @@
     <string name="new_conversation">Nová konverzace</string>
     <string name="usage_five_hour">5 hodin</string>
     <string name="usage_seven_day">7 dní</string>
+    <string name="usage_credits">Jsou zapnuté kredity: práce pokračuje i po vyčerpání těchto limitů.</string>
     <string name="usage_resets">obnoví se %1$s (za %2$s)</string>
 
     <!-- Stavy (QueueStatus v ccc) -->
@@ -136,6 +139,7 @@
     <string name="error_qr">To není QR kód ccc. Použij ten z ccc api pair.</string>
     <string name="error_pairing">QR kód je špatný, už použitý nebo vypršel. Vytvoř nový (ccc api pair).</string>
     <string name="error_server_address">To není adresa.</string>
+    <string name="error_server_http">Nešifrované http jde jen v soukromé síti nebo v tailnetu (Tailscale). Jinde použij https://.</string>
 
     <!-- Kolo 1: správa konverzací -->
     <string name="conversations">Konverzace</string>
@@ -444,6 +448,7 @@
     <string name="goal_following">sleduji</string>
     <string name="goal_round_of">kolo %1$d z %2$d</string>
     <string name="goal_elapsed">uplynulo %1$s</string>
+    <string name="goal_took">trvalo %1$s</string>
     <string name="goal_round">Kolo %1$d</string>
     <string name="goal_round_done">hotovo</string>
     <string name="goal_running">běží</string>

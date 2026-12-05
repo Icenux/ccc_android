@@ -17,13 +17,14 @@ data class Status(
     @SerialName("needs_approval") val needsApproval: Int,
     /** A new ccc version on origin/main; null when ccc isn't looking. */
     val update: UpdateInfo? = null,
-    /** Kept for older apps: ccc's checkout's app build (the app now looks at GitHub's releases). */
-    @SerialName("android_build") val androidBuild: Int = 0,
     /** ccc was upgraded under its running processes (apt upgrade): they run the old code until restarted. */
     @SerialName("restart_needed") val restartNeeded: Boolean = false,
 ) {
     /** [update] when it really is one: a look made before ccc was updated is none any more (#84). */
     val pendingUpdate: UpdateInfo? get() = update?.takeIf { it.isNewerThan(version) }
+
+    /** What the update banner is about: [pendingUpdate], and as well an install that runs now or the last one that failed. */
+    val shownUpdate: UpdateInfo? get() = update?.takeIf { it.installing != null || it.installError != null || it.isNewerThan(version) }
 }
 
 @Serializable
@@ -32,7 +33,6 @@ data class UpdateInfo(
     val behind: Int = 0,
     @SerialName("remote_head") val remoteHead: String? = null,
     val commits: List<String> = emptyList(),
-    val android: Boolean = false,
     val error: String? = null,
     @SerialName("can_apply") val canApply: Boolean = false,
     val reason: String? = null,
@@ -40,6 +40,10 @@ data class UpdateInfo(
     val version: String? = null,
     /** The ccc version that made the look. */
     val installed: String? = null,
+    /** The version ccc is installing right now (an update started from here); null: none, or an older ccc. */
+    val installing: String? = null,
+    /** Why the last install did not make it, in ccc's words; null: none failed, or an older ccc. */
+    @SerialName("install_error") val installError: String? = null,
 ) {
     /** The version on offer, or null when ccc doesn't say (an older ccc sends a commit in [remoteHead]). */
     val offered: String?
@@ -159,9 +163,14 @@ data class ContextFill(
     private fun compact(n: Int) = if (n >= 1000) "${(n + 500) / 1000}k" else n.toString()
 }
 
-/** The queue's state, but an idle conversation whose terminal Claude is working counts as running (as in ccc's TUI). */
+/**
+ * The queue's state, but a conversation whose terminal Claude is working counts as running whatever the queue
+ * says — as everywhere in ccc: its list (layout.queue_marker), its filter (list_filter) and what it sends as the
+ * overview's "now" (overview.state_of). This is the one place the app derives it, so the list, the "working"
+ * filter and the Overview page never say the opposite of one conversation.
+ */
 fun effectiveState(status: String, liveBusy: Boolean): ConversationStatus =
-    ConversationStatus.of(status).let { if (liveBusy && it == ConversationStatus.IDLE) ConversationStatus.RUNNING else it }
+    if (liveBusy) ConversationStatus.RUNNING else ConversationStatus.of(status)
 
 /** Its latest goal loop for the list: while it runs and for a day after it ended (`goal` is null otherwise). */
 @Serializable

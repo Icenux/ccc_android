@@ -65,7 +65,12 @@ data class Goal(
     @SerialName("phase_label") val phaseLabel: String = "",
     @SerialName("last_reason") val lastReason: String = "",
     @SerialName("created_at") val createdAt: String? = null,
-)
+    /** When the loop ended (still running, or an older ccc: null). */
+    @SerialName("finished_at") val finishedAt: String? = null,
+) {
+    /** How long an ended loop ran, in seconds; null while it runs or when ccc didn't say when it began and ended. */
+    val tookSeconds: Long? get() = Elapsed.between(createdAt, finishedAt)
+}
 
 @Serializable
 data class Goals(val active: Boolean = false, val goals: List<Goal> = emptyList())

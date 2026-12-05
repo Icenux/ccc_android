@@ -1,6 +1,5 @@
 package io.github.icenux.ccc.data
 
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,7 +69,7 @@ class SubagentRunsTest {
             "runs":[{"id":"a1","parent_id":"","kind":"Explore","description":"Find","status":"running","started":"2026-11-01T10:00:00+00:00",
             "duration_ms":5000,"tokens":900,"tool_count":2,"model":"claude-sonnet-5-5","depth":1,"background":true,"new_field":1,
             "steps":[{"index":0,"tool":"Bash","arg":"ls","offset_ms":1200,"duration_ms":null,"error":"","agent_id":"b2"}]}]}"""
-        val runs = Json { ignoreUnknownKeys = true }.decodeFromString(SubagentRuns.serializer(), text)
+        val runs = CccApi.json.decodeFromString(SubagentRuns.serializer(), text)
         assertEquals(1, runs.summary.running)
         assertTrue(runs.runs[0].running)
         assertEquals("b2", runs.runs[0].steps[0].agentId)

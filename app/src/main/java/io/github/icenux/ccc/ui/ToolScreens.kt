@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -33,9 +35,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -58,7 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
@@ -417,8 +419,9 @@ fun CccSettingsScreen(
         var archiveFolder by rememberSaveable(state.archiveFolder) { mutableStateOf(state.archiveFolder) }
         var chat by rememberSaveable(state.telegram.chat) { mutableStateOf(state.telegram.chat) }
         // The secrets are never sent back: typed ones stay in the form until they are saved.
-        var token by rememberSaveable { mutableStateOf("") }
-        var webhook by rememberSaveable { mutableStateOf("") }
+        // The two secrets: the secure field keeps its text itself.
+        val token = rememberTextFieldState()
+        val webhook = rememberTextFieldState()
         // What each service is told: the keys of the ticked categories, kept in the form until Save.
         var telegramOn by rememberSaveable(state.notifyTelegram) { mutableStateOf(state.notifyTelegram.filterValues { it }.keys.joinToString(",")) }
         var discordOn by rememberSaveable(state.notifyDiscord) { mutableStateOf(state.notifyDiscord.filterValues { it }.keys.joinToString(",")) }
@@ -433,13 +436,13 @@ fun CccSettingsScreen(
                 put("export_send", JsonPrimitive(exportSend))
                 put("archive_folder", JsonPrimitive(archiveFolder))
                 put("telegram_chat", JsonPrimitive(chat))
-                if (token.isNotBlank()) put("telegram_token", JsonPrimitive(token))
-                if (webhook.isNotBlank()) put("discord_webhook", JsonPrimitive(webhook))
+                if (token.text.isNotBlank()) put("telegram_token", JsonPrimitive(token.text.toString()))
+                if (webhook.text.isNotBlank()) put("discord_webhook", JsonPrimitive(webhook.text.toString()))
                 put("notify_telegram", notifyJson(state.notifyCategories, telegramOn))
                 put("notify_discord", notifyJson(state.notifyCategories, discordOn))
             }) { saved ->
                 // Saved: the secrets' fields are empty again and say so (refused, what was typed stays).
-                if (saved) { token = ""; webhook = "" }
+                if (saved) { token.clearText(); webhook.clearText() }
             }
         }
         val off = stringResource(R.string.off)
@@ -461,7 +464,7 @@ fun CccSettingsScreen(
             )
         }
         Column(Modifier.fillMaxSize().padding(padding)) {
-        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = CccColors.Background) {
+        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = CccColors.Background) {
             tabs.forEachIndexed { i, label ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(label)) })
             }
@@ -509,8 +512,7 @@ fun CccSettingsScreen(
                 Section(stringResource(R.string.settings_telegram)) {
                     Text(stringResource(if (state.telegram.on) R.string.on else R.string.telegram_off_hint),
                         color = if (state.telegram.on) CccColors.Claude else CccColors.Waiting, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                    OutlinedSecureTextField(token, Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.telegram_token)) },
                         placeholder = { Text(stringResource(if (state.telegram.tokenSet) R.string.secret_saved else R.string.telegram_token_hint)) })
                     OutlinedTextField(chat, { chat = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -529,8 +531,7 @@ fun CccSettingsScreen(
                 Section(stringResource(R.string.settings_discord)) {
                     Text(stringResource(if (state.discord.on) R.string.on else R.string.discord_off_hint),
                         color = if (state.discord.on) CccColors.Claude else CccColors.Waiting, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(webhook, { webhook = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), label = { Text(stringResource(R.string.discord_webhook)) },
+                    OutlinedSecureTextField(webhook, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.discord_webhook)) },
                         placeholder = { Text(stringResource(if (state.discord.on) R.string.secret_saved else R.string.discord_webhook_hint)) })
                     Row {
                         TextButton(onClick = { actions.action("discord-test") }) { Text(stringResource(R.string.send_test)) }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
@@ -54,7 +55,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -66,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -97,7 +98,6 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
@@ -774,29 +774,48 @@ fun LanguageChoice(language: String, onLanguage: (String) -> Unit) {
     Text(stringResource(R.string.app_language_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
 }
 
+/** What the connection shows: the sign-in screen and the Settings tab share it ([SetupContent]). */
+data class SetupState(
+    val server: String,
+    val signedIn: Boolean,
+    val notifications: Boolean,
+    val listDetails: Set<String>,
+    val devices: List<Device>? = null,
+    val deviceHistory: List<Device> = emptyList(),
+    /** A scanned QR code waiting for a yes. */
+    val invite: PairingInvite? = null,
+    /** The ccc in use, named when [invite] is of another one. */
+    val currentServer: String = "",
+    val language: String = "",
+    val servers: List<SavedServer> = emptyList(),
+)
+
+/** What can be done there; what a place has no use for does nothing. */
+class SetupActions(
+    val listDetail: (String, Boolean) -> Unit = { _, _ -> },
+    /** Server and token; the callback says whether ccc took them. */
+    val connect: (String, String, (Boolean) -> Unit) -> Unit = { _, _, _ -> },
+    val notifications: (Boolean) -> Unit = {},
+    val signOut: () -> Unit = {},
+    /** Load the phones signed in. */
+    val devices: () -> Unit = {},
+    val signOutDevice: (Device) -> Unit = {},
+    val scan: (String) -> Unit = {},
+    val pair: ((Boolean) -> Unit) -> Unit = {},
+    val inviteDismissed: () -> Unit = {},
+    val language: (String) -> Unit = {},
+    val switchServer: (SavedServer) -> Unit = {},
+    val forgetServer: (SavedServer) -> Unit = {},
+    /** null: the list of servers isn't shown (the sign-in screen itself). */
+    val addServer: (() -> Unit)? = null,
+)
+
 @Composable
 fun SetupScreen(
-    server: String,
-    signedIn: Boolean,
-    notifications: Boolean,
-    listDetails: Set<String>,
-    onListDetail: (String, Boolean) -> Unit,
+    state: SetupState,
+    actions: SetupActions,
     snackbar: SnackbarHostState,
     onBack: (() -> Unit)?,
-    onConnect: (String, String, (Boolean) -> Unit) -> Unit,
-    onNotifications: (Boolean) -> Unit,
-    onSignOut: () -> Unit,
-    devices: List<Device>? = null,
-    deviceHistory: List<Device> = emptyList(),
-    onDevices: () -> Unit = {},
-    onSignOutDevice: (Device) -> Unit = {},
-    invite: PairingInvite? = null,
-    currentServer: String = "",
-    onScan: (String) -> Unit = {},
-    onPair: ((Boolean) -> Unit) -> Unit = {},
-    onInviteDismissed: () -> Unit = {},
-    language: String = "",
-    onLanguage: (String) -> Unit = {},
     /** Signing in to one more ccc (#80): its own title, no language choice (that is in the settings). */
     adding: Boolean = false,
 ) {
@@ -804,7 +823,7 @@ fun SetupScreen(
         topBar = {
             HudHeader(stringResource(when {
                 adding -> R.string.server_add
-                signedIn -> R.string.connection
+                state.signedIn -> R.string.connection
                 else -> R.string.setup_title
             }), onBack = onBack)
         },
@@ -817,46 +836,23 @@ fun SetupScreen(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            server, signedIn, notifications, listDetails, onListDetail, onConnect, onNotifications, onSignOut,
-            devices, deviceHistory, onDevices, onSignOutDevice, invite, currentServer, onScan, onPair, onInviteDismissed,
-            language, onLanguage, showLanguage = !adding,
+            state, actions, showLanguage = !adding,
         )
     }
 }
 
 /** Everything of the connection (sign-in, phones, notifications of this phone, list details) — the screen and the Settings tab share it. */
 @Composable
-fun SetupContent(
-    modifier: Modifier,
-    server: String,
-    signedIn: Boolean,
-    notifications: Boolean,
-    listDetails: Set<String>,
-    onListDetail: (String, Boolean) -> Unit,
-    onConnect: (String, String, (Boolean) -> Unit) -> Unit,
-    onNotifications: (Boolean) -> Unit,
-    onSignOut: () -> Unit,
-    devices: List<Device>? = null,
-    deviceHistory: List<Device> = emptyList(),
-    onDevices: () -> Unit = {},
-    onSignOutDevice: (Device) -> Unit = {},
-    invite: PairingInvite? = null,
-    currentServer: String = "",
-    onScan: (String) -> Unit = {},
-    onPair: ((Boolean) -> Unit) -> Unit = {},
-    onInviteDismissed: () -> Unit = {},
-    language: String = "",
-    onLanguage: (String) -> Unit = {},
-    showLanguage: Boolean = true,
-    servers: List<SavedServer> = emptyList(),
-    onSwitchServer: (SavedServer) -> Unit = {},
-    onForgetServer: (SavedServer) -> Unit = {},
-    onAddServer: (() -> Unit)? = null,
-) {
-
+fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, showLanguage: Boolean = true) {
+    val server = state.server
+    val signedIn = state.signedIn
+    val devices = state.devices
+    val deviceHistory = state.deviceHistory
+    val invite = state.invite
     val context = LocalContext.current
     var address by rememberSaveable { mutableStateOf(server) }
-    var token by rememberSaveable { mutableStateOf("") }
+    // The secure field keeps its text itself (the fields that hide it by a VisualTransformation are deprecated).
+    val token = rememberTextFieldState()
     // Not saved: after the screen is made anew (turned while connecting) the answer goes to the old one, and a saved
     // "busy" stayed on for good — no way to connect again.
     var busy by remember { mutableStateOf(false) }
@@ -865,15 +861,15 @@ fun SetupContent(
     var signOutAsk by remember { mutableStateOf<Device?>(null) }
     var signOutSelfAsk by remember { mutableStateOf(false) }
     val connect = {
-        if (address.isNotBlank() && token.isNotBlank() && !busy) {
+        if (address.isNotBlank() && token.text.isNotBlank() && !busy) {
             focus.clearFocus()
             busy = true
-            onConnect(address, token) { busy = false }
+            actions.connect(address, token.text.toString()) { busy = false }
         }
     }
     // The QR code of `ccc api pair`: the library's own screen asks for the camera and reads it.
     val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.let(onScan)
+        result.contents?.let(actions.scan)
     }
     signOutAsk?.let { device ->
         AlertDialog(
@@ -883,7 +879,7 @@ fun SetupContent(
                 Text(stringResource(if (device.current) R.string.sign_out_this else R.string.sign_out_other, device.name))
             },
             confirmButton = {
-                TextButton(onClick = { signOutAsk = null; onSignOutDevice(device) }) {
+                TextButton(onClick = { signOutAsk = null; actions.signOutDevice(device) }) {
                     Text(stringResource(R.string.setup_sign_out), color = CccColors.Error)
                 }
             },
@@ -896,7 +892,7 @@ fun SetupContent(
             title = { Text(stringResource(R.string.sign_out_title)) },
             text = { Text(stringResource(R.string.sign_out_this_phone)) },
             confirmButton = {
-                TextButton(onClick = { signOutSelfAsk = false; onSignOut() }) {
+                TextButton(onClick = { signOutSelfAsk = false; actions.signOut() }) {
                     Text(stringResource(R.string.setup_sign_out), color = CccColors.Error)
                 }
             },
@@ -905,26 +901,26 @@ fun SetupContent(
     }
     if (invite != null) {
         val origin = remember(invite) { Pairing.origin(invite.server).orEmpty() }
-        val other = signedIn && Pairing.origin(currentServer) != origin
+        val other = signedIn && Pairing.origin(state.currentServer) != origin
         AlertDialog(
-            onDismissRequest = onInviteDismissed,
+            onDismissRequest = actions.inviteDismissed,
             title = { Text(stringResource(R.string.pair_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.pair_text, origin), fontWeight = FontWeight.Bold)
-                    if (other) Text(stringResource(R.string.pair_other, currentServer), color = CccColors.Error)
+                    if (other) Text(stringResource(R.string.pair_other, state.currentServer), color = CccColors.Error)
                 }
             },
             confirmButton = {
-                TextButton(onClick = { busy = true; onPair { busy = false } }) { Text(stringResource(R.string.pair_yes)) }
+                TextButton(onClick = { busy = true; actions.pair { busy = false } }) { Text(stringResource(R.string.pair_yes)) }
             },
-            dismissButton = { TextButton(onClick = onInviteDismissed) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = actions.inviteDismissed) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    LaunchedEffect(signedIn) { if (signedIn) onDevices() }
+    LaunchedEffect(signedIn) { if (signedIn) actions.devices() }
     // Android 13+ asks before an app may notify; on a yes, watching starts.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) onNotifications(true)
+        if (granted) actions.notifications(true)
         else context.startActivity(notificationSettingsIntent(context))
     }
     Column(
@@ -935,9 +931,9 @@ fun SetupContent(
                 Text("ccc", style = MaterialTheme.typography.displaySmall, color = CccColors.Accent, fontWeight = FontWeight.Bold)
             } else {
                 ConnectionCard(server, devices?.firstOrNull { it.current }) { signOutSelfAsk = true }
-                onAddServer?.let { ServerList(servers, server, onSwitchServer, onForgetServer, it) }
+                actions.addServer?.let { ServerList(state.servers, server, actions.switchServer, actions.forgetServer, it) }
             }
-            if (showLanguage) LanguageChoice(language, onLanguage)
+            if (showLanguage) LanguageChoice(state.language, actions.language)
             if (!signedIn) {
             Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyMedium, color = CccColors.Muted)
             CccButton(
@@ -965,20 +961,17 @@ fun SetupContent(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
+            OutlinedSecureTextField(
+                state = token,
                 label = { Text(stringResource(R.string.setup_token)) },
                 placeholder = { Text(stringResource(R.string.setup_token_hint)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { connect() }),
+                onKeyboardAction = { connect() },
                 modifier = Modifier.fillMaxWidth(),
             )
             CccButton(
                 onClick = { connect() },
-                enabled = address.isNotBlank() && token.isNotBlank() && !busy,
+                enabled = address.isNotBlank() && token.text.isNotBlank() && !busy,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.height(24.dp)) else Text(stringResource(R.string.setup_connect))
@@ -1005,11 +998,11 @@ fun SetupContent(
                 Text(stringResource(R.string.notifications_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.notifications_on), Modifier.weight(1f))
-                    Switch(checked = notifications, onCheckedChange = { on ->
+                    Switch(checked = state.notifications, onCheckedChange = { on ->
                         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
                             PackageManager.PERMISSION_GRANTED
-                        if (on && !allowed) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else onNotifications(on)
+                        if (on && !allowed) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else actions.notifications(on)
                     })
                 }
                 CccButton(kind = ButtonKind.SECONDARY, 
@@ -1031,7 +1024,7 @@ fun SetupContent(
                 ).forEach { (key, label) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(label), Modifier.weight(1f))
-                        Switch(checked = key in listDetails, onCheckedChange = { on -> onListDetail(key, on) })
+                        Switch(checked = key in state.listDetails, onCheckedChange = { on -> actions.listDetail(key, on) })
                     }
                 }
             }

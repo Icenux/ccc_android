@@ -1,6 +1,7 @@
 package io.github.icenux.ccc.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ElapsedTest {
@@ -26,5 +27,17 @@ class ElapsedTest {
         assertEquals("12 s", Elapsed.text(12))
         assertEquals("2 min 14 s", Elapsed.text(134))
         assertEquals("1 h 05 min", Elapsed.text(3900))
+    }
+
+    @Test
+    fun `an ended goal loop took from its start to its end`() {
+        assertEquals(425L, Elapsed.between("2026-11-11T10:00:00+00:00", "2026-11-11T10:07:05+00:00"))
+        assertNull(Elapsed.between("2026-11-11T10:07:05+00:00", "2026-11-11T10:00:00+00:00"))
+        assertNull(Elapsed.between("soon", "2026-11-11T10:00:00+00:00"))
+        val goal = CccApi.json.decodeFromString(Goal.serializer(), """{"id": 3, "goal": "Rate limit per API key", "status": "passed",
+            "created_at": "2026-11-11T10:00:00+00:00", "finished_at": "2026-11-11T11:07:05+00:00"}""")
+        assertEquals(4025L, goal.tookSeconds)
+        // Still running, or an older ccc that doesn't say when it ended: no time, not one counted up to now.
+        assertNull(goal.copy(finishedAt = null).tookSeconds)
     }
 }
