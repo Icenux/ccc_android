@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -51,7 +50,6 @@ import io.github.icenux.ccc.data.Overview
 import io.github.icenux.ccc.data.Permission
 import io.github.icenux.ccc.data.shortPath
 import io.github.icenux.ccc.ui.theme.CccColors
-import io.github.icenux.ccc.ui.theme.CccFonts
 
 class DetailActions(
     val back: () -> Unit,
