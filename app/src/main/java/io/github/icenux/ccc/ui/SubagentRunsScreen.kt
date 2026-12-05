@@ -393,7 +393,8 @@ fun SubagentRunScreen(conversationName: String, state: RunsState?, onBack: () ->
                 }
             }
             item(key = "tabs") {
-                Segments(listOf(R.string.run_tab_prompt, R.string.run_tab_steps, R.string.run_tab_result), tab) { tab = it }
+                HudTabs(listOf(R.string.run_tab_prompt, R.string.run_tab_steps, R.string.run_tab_result).map { stringResource(it) }, tab,
+                    height = 44.dp) { tab = it }
             }
             when (tab) {
                 0 -> item(key = "prompt") { TextBlock(run.prompt.ifBlank { "–" }) }
@@ -412,23 +413,6 @@ private fun Fact(value: String, label: String, modifier: Modifier) {
     Column(modifier) {
         Text(value, style = MaterialTheme.typography.titleSmall, color = CccColors.Text, fontFamily = CccFonts.Mono, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelSmall, color = CccColors.Faint, maxLines = 1)
-    }
-}
-
-@Composable
-private fun Segments(labels: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
-    val shape = RoundedCornerShape(6.dp)
-    Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(shape).background(CccColors.Surface, shape).border(1.dp, CccColors.Line, shape).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        labels.forEachIndexed { i, label ->
-            val on = i == selected
-            Box(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (on) CccColors.Cyan else Color.Transparent).clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) { Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = if (on) CccColors.Background else CccColors.Dim) }
-        }
     }
 }
 

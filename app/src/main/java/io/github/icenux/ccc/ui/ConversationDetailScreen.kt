@@ -3,19 +3,15 @@ package io.github.icenux.ccc.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,12 +91,25 @@ fun ConversationDetailScreen(
             val scope = rememberCoroutineScope()
             LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(actions.pageShown) }
             val summary = (runs?.runs ?: subagentRuns)?.summary
-            DetailTabs(
-                page = pager.targetPage,
-                pending = tasks?.tasks?.size ?: conversation.pending,
-                subagents = summary?.total ?: 0,
-                running = summary?.running ?: 0,
+            // Conversation | Queue | Subagents: the lit one is the page shown (a swipe turns it too). Queue carries how
+            // many tasks wait, Subagents how many runs there are and a dot while one runs.
+            val pending = tasks?.tasks?.size ?: conversation.pending
+            val running = summary?.running ?: 0
+            HudTabs(
+                listOf(
+                    stringResource(R.string.nav_chats),
+                    stringResource(R.string.detail_tab_queue) + pending.takeIf { it > 0 }?.let { " $it" }.orEmpty(),
+                    stringResource(R.string.runs_title) + (summary?.total ?: 0).takeIf { it > 0 }?.let { " $it" }.orEmpty(),
+                ),
+                selected = pager.targetPage,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+                height = 48.dp,
+                leading = { index, on ->
+                    if (index == PAGE_SUBAGENTS && running > 0) {
+                        GlowDot(if (on) CccColors.Background else CccColors.Amber, size = 6.dp)
+                        Spacer(Modifier.width(5.dp))
+                    }
+                },
             ) { page ->
                 // The lit Conversation tab opens the chat itself, as before; otherwise the tab turns the page.
                 if (page == PAGE_CONVERSATION && pager.targetPage == PAGE_CONVERSATION) actions.chat()
@@ -239,45 +247,5 @@ private fun DetailStat(value: String, label: String, modifier: Modifier, color: 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelSmall, color = CccColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/**
- * Conversation | Queue | Subagents: the lit one is the page shown (a swipe turns it too); the lit Conversation opens
- * the chat. Queue carries how many tasks wait, Subagents how many runs there are and a dot while one runs.
- */
-@Composable
-private fun DetailTabs(page: Int, pending: Int, subagents: Int, running: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    val shape = RoundedCornerShape(6.dp)
-    Row(
-        modifier.fillMaxWidth().height(48.dp).clip(shape).background(CccColors.Surface, shape).border(1.dp, CccColors.Line, shape).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        listOf(
-            PAGE_CONVERSATION to stringResource(R.string.nav_chats),
-            PAGE_QUEUE to stringResource(R.string.detail_tab_queue) + pending.takeIf { it > 0 }?.let { " $it" }.orEmpty(),
-            PAGE_SUBAGENTS to stringResource(R.string.runs_title) + subagents.takeIf { it > 0 }?.let { " $it" }.orEmpty(),
-        ).forEach { (index, label) ->
-            val on = index == page
-            val background by animateColorAsState(if (on) CccColors.Cyan else Color.Transparent, tween(200), label = "detail-tab")
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(background)
-                    .clickable { onSelect(index) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (index == PAGE_SUBAGENTS && running > 0) {
-                        GlowDot(if (on) CccColors.Background else CccColors.Amber, size = 6.dp)
-                        Spacer(Modifier.width(5.dp))
-                    }
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) CccColors.Background else CccColors.Dim,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
     }
 }
