@@ -12,7 +12,7 @@ class SubagentRunsTest {
     @Test
     fun theTreePutsEveryRunUnderItsParent() {
         val runs = listOf(run("a"), run("b", "a"), run("c"), run("d", "b"), run("lost", "gone"))
-        assertEquals(listOf("a", "b", "d", "c", "lost"), SubagentTimeline.treeOrder(runs).map { it.id })
+        assertEquals(listOf("a", "b", "d", "c", "lost"), SubagentTimeline.treeRows(runs).map { it.run.id })
     }
 
     @Test
