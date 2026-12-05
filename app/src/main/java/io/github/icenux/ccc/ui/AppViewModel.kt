@@ -256,7 +256,9 @@ data class SearchState(val query: String = "", val hits: List<SearchHit> = empty
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val settings = Settings(application)
-    private var api: CccApi? = settings.takeIf { it.configured }?.let { api(it.server, it.token) }
+    // A saved address CccApi no longer takes (plain http outside a private network, kept by an older build) must
+    // not take the app down at its start: it opens signed out, the address is asked again.
+    private var api: CccApi? = settings.takeIf { it.configured }?.let { runCatching { api(it.server, it.token) }.getOrNull() }
 
     private val _screens = MutableStateFlow(listOf(if (api != null) Screen.Conversations else Screen.Setup))
     val screens: StateFlow<List<Screen>> = _screens.asStateFlow()

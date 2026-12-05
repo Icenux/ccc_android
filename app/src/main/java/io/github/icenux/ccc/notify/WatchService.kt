@@ -102,7 +102,13 @@ class WatchService : Service() {
             forgetAlerts(this)
             settings.alertsServer = origin
         }
-        val api = CccApi(server, settings.token)
+        // A saved address this build no longer takes (plain http outside a private network): nothing to watch.
+        val api = try {
+            CccApi(server, settings.token)
+        } catch (e: IllegalArgumentException) {
+            stopSelf()
+            return
+        }
         val questions = QuestionWatch({ api.conversations() }, { api.terminal(it).screen })
         // The stream only tells about changes; an exhausted usage window or a lost event is caught by looking now and then.
         scope.launch {
@@ -200,6 +206,8 @@ class WatchService : Service() {
                 getString(R.string.persistent_counts, status.conversations, needYou) to limit
             } catch (e: IOException) {
                 return
+            } catch (e: IllegalArgumentException) {
+                return  // the saved address is none CccApi takes
             }
         } else {
             null
