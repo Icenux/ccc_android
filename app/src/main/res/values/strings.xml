@@ -24,7 +24,6 @@
     <string name="sign_out_other">%1$s will be signed out at once and its token stops working.</string>
     <string name="sign_out_this">%1$s is this phone. It will be signed out and you will have to pair it again.</string>
     <string name="sign_out_this_phone">This phone will be signed out of ccc. You will have to pair it again.</string>
-    <string name="setup_connected_to">Connected to %1$s</string>
     <string name="pair_title">Sign in to this ccc?</string>
     <string name="pair_text">The QR code is for %1$s. Anyone can print a QR code — continue only if it is your own computer.</string>
     <string name="pair_other">You are signed in to %1$s now; this replaces it.</string>
@@ -159,13 +158,7 @@
     <string name="filter_hint">Search</string>
     <string name="filter_by_state">Filter by state</string>
     <string name="dashboard">Dashboard</string>
-    <string name="dashboard_conversations">conversations</string>
-    <string name="dashboard_running">running</string>
-    <string name="dashboard_pending">queued</string>
-    <string name="dashboard_blocked">blocked</string>
-    <string name="dashboard_waiting">waiting for you</string>
     <string name="dashboard_tokens">tokens today</string>
-    <string name="tokens_today_short">%1$s tokens today</string>
     <string name="filter_nothing">Nothing found.</string>
     <string name="filter_working">working</string>
     <string name="filter_approval">approval</string>
@@ -239,7 +232,6 @@
     <string name="prompt_presets">Preset prompts</string>
     <string name="prompt_presets_hint">⏎ sent at once, ✎ put into the message box. Alt+1 … 9 in ccc.</string>
     <string name="prompt_queued">Queued for the session.</string>
-    <string name="refresh">Refresh</string>
     <string name="reject">Reject</string>
     <string name="reserve_off">No usage reserve — queued tasks may use the whole limit.</string>
     <string name="reserve_on">Your reserve: queued tasks wait at %1$d %% of a window.</string>
@@ -296,7 +288,6 @@
     <string name="note_name_hint">A folder can come first: ideas/api</string>
     <string name="note_text">Text (Markdown)</string>
     <string name="note_preview">Preview</string>
-    <string name="note_write">Write</string>
     <string name="note_rename">Rename</string>
     <string name="note_delete_title">Delete note</string>
     <string name="note_delete_text">Delete the note %1$s? The file moves to ccc\'s folder deleted-notes on the computer, it is not erased.</string>
@@ -406,7 +397,6 @@
     <!-- Redesign: sci-fi HUD, bottom bar and side menu (#13) -->
     <string name="nav_dashboard">Dashboard</string>
     <string name="nav_chats">Conversations</string>
-    <string name="menu">Menu</string>
     <string name="close">Close</string>
     <string name="menu_section_ccc">ccc</string>
     <string name="menu_section_system">System</string>

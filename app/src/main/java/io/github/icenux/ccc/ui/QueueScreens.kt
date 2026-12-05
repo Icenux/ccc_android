@@ -1,57 +1,39 @@
 package io.github.icenux.ccc.ui
 
-import io.github.icenux.ccc.ui.theme.CccFonts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,22 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
+import io.github.icenux.ccc.data.Conversation
 import io.github.icenux.ccc.data.Task
 import io.github.icenux.ccc.data.Tasks
 import io.github.icenux.ccc.ui.theme.CccColors
-
-@Composable
-internal fun Bar(title: String, subtitle: String?, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
-    HudHeader(title, subtitle, onBack) { actions() }
-}
 
 /** What the task queue page can do. */
 class TasksActions(
@@ -107,8 +82,8 @@ fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifie
             }
             item {
                 Column {
-                    SwitchLine(stringResource(R.string.task_paused), queue.paused, actions.paused)
-                    SwitchLine(stringResource(R.string.auto_continue), queue.autoContinue, actions.autoContinue)
+                    SwitchRow(stringResource(R.string.task_paused), queue.paused, Modifier.padding(vertical = 4.dp), onChange = actions.paused)
+                    SwitchRow(stringResource(R.string.auto_continue), queue.autoContinue, Modifier.padding(vertical = 4.dp), onChange = actions.autoContinue)
                 }
             }
             if (queue.tasks.isEmpty()) {
@@ -128,18 +103,10 @@ fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifie
         }
     }
     editing?.let { task ->
-        TaskDialog(task, onClose = { editing = null }) { text, whenText, done -> actions.edit(task.id, text, whenText, done) }
+        TaskDialog(task, onClose = { editing = null }) { _, text, whenText, done -> actions.edit(task.id, text, whenText, done) }
     }
     if (adding) {
-        TaskDialog(null, onClose = { adding = false }, onSave = actions.add)
-    }
-}
-
-@Composable
-private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = CccColors.Text)
-        Switch(checked = checked, onCheckedChange = onChange)
+        TaskDialog(null, onClose = { adding = false }) { _, text, whenText, done -> actions.add(text, whenText, done) }
     }
 }
 
@@ -181,23 +148,37 @@ private fun TaskCard(position: Int, task: Task, last: Boolean, actions: TasksAct
 }
 
 /**
- * A task's text and when it may start (empty: as soon as possible; HH:MM, YYYY-MM-DD HH:MM, reset). It closes once
- * ccc took it: refused (a time it cannot read, say), it stays open with what was typed.
+ * A task's text and when it may start (empty: as soon as possible; HH:MM, YYYY-MM-DD HH:MM, reset): [task] to edit,
+ * or a new one — from the Tasks tab with [conversations] to choose whose queue it goes to (null: the queue is known).
+ * [onSave] gets that conversation's id (-1: none to choose). It closes once ccc took it: refused (a time it cannot
+ * read, say), it stays open with what was typed.
  */
 @Composable
-private fun TaskDialog(task: Task?, onClose: () -> Unit = {}, onSave: (String, String, (Boolean) -> Unit) -> Unit) {
+internal fun TaskDialog(
+    task: Task?,
+    onClose: () -> Unit,
+    conversations: List<Conversation>? = null,
+    onSave: (Int, String, String, (Boolean) -> Unit) -> Unit,
+) {
     var saving by remember { mutableStateOf(false) }
+    var id by rememberSaveable { mutableIntStateOf(conversations?.firstOrNull()?.id ?: -1) }
     var text by rememberSaveable(task?.id) { mutableStateOf(task?.text.orEmpty()) }
-    var whenText by rememberSaveable(task?.id) {
-        mutableStateOf(task?.notBefore?.take(16)?.replace('T', ' ').orEmpty())
-    }
+    var whenText by rememberSaveable(task?.id) { mutableStateOf(minuteStamp(task?.notBefore)) }
+    // With the conversation to choose above it, the text has a little less room.
+    val lines = if (conversations == null) 4 to 10 else 3 to 8
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(if (task == null) R.string.task_add else R.string.task_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 4, keyboardOptions = SentenceKeyboard, maxLines = 10,
-                    modifier = Modifier.fillMaxWidth())
+                if (conversations != null) {
+                    Picker(
+                        stringResource(R.string.queue_for_conversation), id.toString(),
+                        conversations.map { it.id.toString() to it.name },
+                    ) { id = it.toInt() }
+                }
+                OutlinedTextField(value = text, onValueChange = { text = it }, minLines = lines.first, keyboardOptions = SentenceKeyboard,
+                    maxLines = lines.second, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = whenText,
                     onValueChange = { whenText = it },
@@ -212,9 +193,9 @@ private fun TaskDialog(task: Task?, onClose: () -> Unit = {}, onSave: (String, S
             TextButton(
                 onClick = {
                     saving = true
-                    onSave(text.trim(), whenText.trim()) { ok -> saving = false; if (ok) onClose() }
+                    onSave(id, text.trim(), whenText.trim()) { ok -> saving = false; if (ok) onClose() }
                 },
-                enabled = text.isNotBlank() && !saving,
+                enabled = text.isNotBlank() && (conversations == null || id >= 0) && !saving,
             ) {
                 Text(stringResource(R.string.save))
             }

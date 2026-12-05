@@ -2,13 +2,8 @@ package io.github.icenux.ccc.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,8 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,18 +60,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
 import io.github.icenux.ccc.ui.theme.CccColors
-import io.github.icenux.ccc.ui.theme.effects
 import kotlinx.coroutines.delay
 
 /** The four places of the bottom bar. More opens the menu (a window over the screen, #82). */
@@ -114,13 +103,22 @@ class ShellState(
     val swipeTabs: Boolean = false,
     /** Every ccc this phone is signed in to (#80): the menu's top switches between them. */
     val servers: List<SavedServer> = emptyList(),
-    /**
-     * Something is being written on the screen (a note in its editor): no bottom bar, as in the chat. A tap on the
-     * bar went elsewhere at once and threw the unsaved text away, past the editor's own "save or discard?" (which only
-     * Back and its arrow ask).
-     */
-    val writing: Boolean = false,
 )
+
+/**
+ * A screen with something unsaved in it (a note in its editor) says so here: the bottom bar and the menu then go
+ * elsewhere only through [ask], which lets the person save or discard first — a tap on the bar went away at once and
+ * threw the text away, past the editor's own question (which only Back and its arrow asked).
+ */
+class LeaveGuard {
+    /** Set by the screen that has something to lose: it calls the given "go on" itself, at once or after its question. */
+    var ask: ((proceed: () -> Unit) -> Unit)? = null
+
+    fun leave(proceed: () -> Unit) = ask?.invoke(proceed) ?: proceed()
+}
+
+/** The shell's [LeaveGuard] for the screen inside it (null outside a shell: previews, tests of a screen alone). */
+val LocalLeaveGuard = androidx.compose.runtime.staticCompositionLocalOf<LeaveGuard?> { null }
 
 class ShellActions(
     val tab: (HomeTab) -> Unit,
@@ -137,15 +135,23 @@ class ShellActions(
 @Composable
 fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -> Unit) {
     var menu by rememberSaveable { mutableStateOf(false) }
-    val bar = hasBottomBar(state.screen) && !state.writing
+    val bar = hasBottomBar(state.screen)
+    // Everywhere the bar and the menu lead goes through the guard: a screen with unsaved text asks first.
+    val guard = remember { LeaveGuard() }
+    val guarded = ShellActions(
+        tab = { guard.leave { actions.tab(it) } },
+        screen = { guard.leave { actions.screen(it) } },
+        switchServer = { guard.leave { actions.switchServer(it) } },
+        addServer = { guard.leave { actions.addServer() } },
+    )
     val selected = destOf(state.screen, state.home.tab)
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val go: (Dest) -> Unit = { dest ->
         when (dest) {
-            Dest.DASHBOARD -> actions.tab(HomeTab.DASHBOARD)
-            Dest.CHATS -> actions.tab(HomeTab.CONVERSATIONS)
-            Dest.ANALYTICS -> actions.screen(Screen.Analytics)
+            Dest.DASHBOARD -> guarded.tab(HomeTab.DASHBOARD)
+            Dest.CHATS -> guarded.tab(HomeTab.CONVERSATIONS)
+            Dest.ANALYTICS -> guarded.screen(Screen.Analytics)
             Dest.MORE -> {
                 // The keyboard goes away under the window.
                 keyboard?.hide()
@@ -164,15 +170,15 @@ fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -
                     .weight(1f)
                     .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)
                     .then(if (swipeable) Modifier.swipeBetween(selected, go) else Modifier),
-            ) { content() }
+            ) { androidx.compose.runtime.CompositionLocalProvider(LocalLeaveGuard provides guard) { content() } }
             if (bar) {
                 CccBottomBar(if (menu) Dest.MORE else selected, go)
             }
         }
         if (menu && state.screen != Screen.Setup) {
-            MenuWindow(state, actions, onClose = { menu = false }) { choice ->
+            MenuWindow(state, guarded, onClose = { menu = false }) { choice ->
                 menu = false
-                choice(actions)
+                choice(guarded)
             }
         }
     }
@@ -316,49 +322,33 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
         MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) },
     )
     androidx.activity.compose.BackHandler(onBack = onClose)
-    run {
-        val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
-        val none = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        Box(
+    FloatingWindow(
+        onClose, Alignment.BottomEnd,
+        // Above the bottom bar (60 dp and its margins), at the "More" end.
+        place = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 84.dp, top = 12.dp).statusBarsPadding(),
+        scrim = Color.Black.copy(alpha = 0.5f),
+        enter = androidx.compose.animation.slideInVertically { it / 4 } + androidx.compose.animation.fadeIn() +
+            androidx.compose.animation.scaleIn(initialScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+    ) { inside ->
+        HudPanel(
             Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.5f))
-                .clickable(none, indication = null, onClick = onClose),
+                .widthIn(max = 380.dp)
+                .fillMaxWidth()
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.82f).dp)
+                .then(inside),
+            accent = CccColors.Cyan,
+            brackets = false,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            androidx.compose.animation.AnimatedVisibility(
-                shown,
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    // Above the bottom bar (60 dp and its margins), at the "More" end.
-                    .padding(start = 16.dp, end = 16.dp, bottom = 84.dp, top = 12.dp)
-                    .statusBarsPadding(),
-                enter = androidx.compose.animation.slideInVertically { it / 4 } + androidx.compose.animation.fadeIn() +
-                    androidx.compose.animation.scaleIn(initialScale = 0.92f,
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
-            ) {
-                HudPanel(
-                    Modifier
-                        .widthIn(max = 380.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.82f).dp)
-                        // A tap inside isn't one beside it.
-                        .clickable(none, indication = null) {},
-                    accent = CccColors.Cyan,
-                    brackets = false,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        MenuHeader(state, actions, onClose)
-                        var index = 0
-                        Caption(stringResource(R.string.menu_section_ccc), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
-                        places.forEach { entry -> MenuRow(entry, index++, big = true) { onGo(entry.go) } }
-                        Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
-                        system.forEach { entry -> MenuRow(entry, index++, big = false) { onGo(entry.go) } }
-                        Spacer(Modifier.height(8.dp))
-                        MenuFooter(state)
-                    }
-                }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                MenuHeader(state, actions, onClose)
+                var index = 0
+                Caption(stringResource(R.string.menu_section_ccc), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+                places.forEach { entry -> MenuRow(entry, index++, big = true) { onGo(entry.go) } }
+                Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+                system.forEach { entry -> MenuRow(entry, index++, big = false) { onGo(entry.go) } }
+                Spacer(Modifier.height(8.dp))
+                MenuFooter(state)
             }
         }
     }

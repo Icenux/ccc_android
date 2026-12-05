@@ -57,22 +57,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -80,8 +73,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,7 +94,6 @@ import io.github.icenux.ccc.data.Device
 import io.github.icenux.ccc.data.Language
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -131,11 +121,6 @@ private const val AGENT_SELECT = "agent_select"
 private const val AGENT_PREFIX = "agent:"
 
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?) {
-    HudHeader(title, onBack = onBack)
-}
-
-@Composable
 fun ApprovalsScreen(
     permissions: List<Permission>,
     snackbar: SnackbarHostState,
@@ -144,7 +129,7 @@ fun ApprovalsScreen(
     onDecide: (Permission, String, (Boolean) -> Unit) -> Unit,
 ) {
     Scaffold(
-        topBar = { TopBar(stringResource(R.string.approvals), onBack) },
+        topBar = { HudHeader(stringResource(R.string.approvals), null, onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
@@ -155,14 +140,7 @@ fun ApprovalsScreen(
             if (permissions.isEmpty()) {
                 item { Text(stringResource(R.string.no_approvals), color = CccColors.Muted, modifier = Modifier.padding(16.dp)) }
             }
-            items(permissions, key = { it.id }) { permission ->
-                Column {
-                    ApprovalCard(permission, permission.conversation, onDecide = { decision, done -> onDecide(permission, decision, done) })
-                    androidx.compose.material3.TextButton(onClick = { onOpen(permission.conversationId) }) {
-                        Text(permission.conversation ?: "#${permission.conversationId}")
-                    }
-                }
-            }
+            approvalItems(permissions, onDecide, onOpen)
         }
     }
 }
@@ -373,9 +351,9 @@ fun NewConversationSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            SwitchRow(stringResource(R.string.remote_control), stringResource(R.string.remote_control_help), remote) { remote = it }
-            SwitchRow(stringResource(R.string.auto_continue), stringResource(R.string.auto_continue_help), autoContinue) { autoContinue = it }
-            SwitchRow(stringResource(R.string.worktree), stringResource(R.string.worktree_help), worktree && worktreeFits,
+            SwitchRow(stringResource(R.string.remote_control), remote, help = stringResource(R.string.remote_control_help)) { remote = it }
+            SwitchRow(stringResource(R.string.auto_continue), autoContinue, help = stringResource(R.string.auto_continue_help)) { autoContinue = it }
+            SwitchRow(stringResource(R.string.worktree), worktree && worktreeFits, help = stringResource(R.string.worktree_help),
                 enabled = worktreeFits) { worktree = it }
             Row { Caption(stringResource(R.string.first_message), Modifier.weight(1f)); Caption(stringResource(R.string.new_optional)) }
             OutlinedTextField(
@@ -664,17 +642,6 @@ private fun chipColors() = FilterChipDefaults.filterChipColors(
     selectedLabelColor = Color.White,
 )
 
-@Composable
-private fun SwitchRow(label: String, help: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(label, color = if (enabled) CccColors.Text else CccColors.Faint)
-            Text(help, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
-        }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
-    }
-}
-
 /** A phone signed out before: when it joined and was last seen, and when and how it was signed out. Read only. */
 @Composable
 private fun DeviceHistoryRow(device: Device) {
@@ -835,11 +802,11 @@ fun SetupScreen(
 ) {
     Scaffold(
         topBar = {
-            TopBar(stringResource(when {
+            HudHeader(stringResource(when {
                 adding -> R.string.server_add
                 signedIn -> R.string.connection
                 else -> R.string.setup_title
-            }), onBack)
+            }), onBack = onBack)
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->

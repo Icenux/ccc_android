@@ -44,7 +44,7 @@ import io.github.icenux.ccc.data.SubagentOptions
 import io.github.icenux.ccc.ui.theme.CccColors
 import io.github.icenux.ccc.ui.theme.CccFonts
 
-/** What the agents screen can do; every change needs an admin device (ccc answers 403 to the others). */
+/** What the agents screen can do. */
 class SubagentsActions(
     val back: () -> Unit,
     /** Show the agents of this folder ("" = only the user's). */
@@ -85,7 +85,7 @@ fun SubagentsScreen(
     val choices = listOf("" to mine) + folders
     LaunchedEffect(Unit) { if (state.agents == null) actions.folder(state.path.ifEmpty { folders.firstOrNull()?.first.orEmpty() }) }
     Scaffold(
-        topBar = { Bar(stringResource(R.string.subagents), null, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.subagents), null, actions.back) },
         floatingActionButton = {
             FloatingActionButton(onClick = { creating = true }, containerColor = CccColors.Claude, contentColor = Color.Black) {
                 Icon(Icons.Filled.Add, stringResource(R.string.subagent_add))

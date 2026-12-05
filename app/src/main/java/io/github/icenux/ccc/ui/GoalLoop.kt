@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +58,10 @@ private fun secondsSince(iso: String?): Long? {
     return Duration.between(start, Instant.now()).seconds.coerceAtLeast(0)
 }
 
-private fun clock(seconds: Long): String = "%02d:%02d".format(seconds / 60, seconds % 60)
+/** "07:05", and from an hour on "1:07:05" (not "67:05"). */
+internal fun clock(seconds: Long): String =
+    if (seconds < 3600) "%02d:%02d".format(seconds / 60, seconds % 60)
+    else "%d:%02d:%02d".format(seconds / 3600, seconds % 3600 / 60, seconds % 60)
 
 private fun goalColor(goal: Goal): Color = when (goal.status) {
     "running" -> CccColors.Cyan
@@ -182,7 +184,10 @@ internal fun GoalLoop(goal: Goal, name: String, active: Boolean, onStop: () -> U
                     Caption(stringResource(R.string.goal))
                     Text(goal.goal, style = MaterialTheme.typography.titleMedium, color = CccColors.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(
-                        stringResource(R.string.goal_round_of, goal.round, goal.maxRounds) + " · " + stringResource(R.string.goal_elapsed, clock(now.longValue)),
+                        // The time only while it runs: ccc tells the app when a loop began, not when it ended, so for
+                        // a finished one "elapsed" kept growing (a day later: "1440:05").
+                        stringResource(R.string.goal_round_of, goal.round, goal.maxRounds) +
+                            if (running) " · " + stringResource(R.string.goal_elapsed, clock(now.longValue)) else "",
                         style = MaterialTheme.typography.labelMedium, color = CccColors.Dim,
                     )
                     if (goal.checkCommand.isNotEmpty()) {

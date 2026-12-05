@@ -558,7 +558,6 @@ private fun App(model: AppViewModel) {
             liveSessions = sessions?.size,
             swipeTabs = swipeTabs,
             servers = servers,
-            writing = (base == Screen.Notes || base == Screen.NotesArchive) && notes.open != null && !notes.archived,
         ),
         actions = ShellActions(
             tab = { model.goTo(it) },

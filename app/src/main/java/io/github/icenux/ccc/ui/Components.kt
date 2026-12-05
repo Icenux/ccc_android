@@ -1,6 +1,5 @@
 package io.github.icenux.ccc.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,21 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -41,14 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
 import io.github.icenux.ccc.data.ConversationStatus
 import io.github.icenux.ccc.data.Permission
 import io.github.icenux.ccc.data.Usage
-import io.github.icenux.ccc.data.UsageWindow
 import io.github.icenux.ccc.ui.theme.CccColors
 import io.github.icenux.ccc.ui.theme.CccFonts
 import java.time.OffsetDateTime
@@ -226,3 +212,96 @@ internal fun contextColor(context: io.github.icenux.ccc.data.ContextFill) = when
     "warn" -> CccColors.Amber
     else -> CccColors.Muted
 }
+
+/**
+ * A label with a switch at its end, for an on/off choice; [help] is a line under the label. The label's look is the
+ * caller's ([style], [color]: unspecified takes what the place around it has).
+ */
+@Composable
+internal fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    help: String? = null,
+    enabled: Boolean = true,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    color: Color = CccColors.Text,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = if (help != null) 12.dp else 0.dp)) {
+            Text(label, style = style, color = if (enabled) color else CccColors.Faint)
+            if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+/** "2025-10-21 14:05": an ISO time of ccc's to the minute, as it stands (no time zone is applied); "" for none. */
+internal fun minuteStamp(iso: String?): String = iso?.take(16)?.replace('T', ' ').orEmpty()
+
+/** "Delete this conversation?", asked before it is deleted (from the list and from the chat). */
+@Composable
+internal fun DeleteConversationDialog(name: String, onClose: () -> Unit, onDelete: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.delete_title)) },
+        text = { Text(stringResource(R.string.delete_text, name)) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onClose(); onDelete() }) {
+                Text(stringResource(R.string.delete), color = CccColors.Error)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The approvals waiting, each with the conversation it belongs to under it (a tap opens that one): the Approvals screen and the bell's window. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.approvalItems(
+    permissions: List<Permission>,
+    onDecide: (Permission, String, (Boolean) -> Unit) -> Unit,
+    onOpen: (Int) -> Unit,
+) {
+    items(permissions.size, key = { permissions[it].id }) { index ->
+        val permission = permissions[index]
+        Column {
+            ApprovalCard(permission, permission.conversation, onDecide = { decision, done -> onDecide(permission, decision, done) })
+            androidx.compose.material3.TextButton(onClick = { onOpen(permission.conversationId) }) {
+                Text(permission.conversation ?: "#${permission.conversationId}")
+            }
+        }
+    }
+}
+
+/**
+ * The text of a field that the view model keeps too (the search, the list's filter). The field shows what was typed
+ * at once: shown from the model's flow, it came back a moment later, and fast typing lost letters and moved the
+ * cursor. The model's value is taken only when it is no echo of what was typed here (the model was reset).
+ */
+internal class TypedText(initial: String) {
+    var text by androidx.compose.runtime.mutableStateOf(initial)
+        private set
+
+    /** What was typed and has not come back from the model yet. */
+    private val sent = ArrayDeque<String>()
+    private var seen = initial
+
+    fun type(value: String) {
+        text = value
+        sent.addLast(value)
+        if (sent.size > 64) sent.removeFirst()
+    }
+
+    /** The model's value now. */
+    fun model(value: String) {
+        if (value == seen) return
+        seen = value
+        val echo = sent.indexOf(value)
+        if (echo >= 0) repeat(echo + 1) { sent.removeFirst() }  // ours, with everything typed before it
+        else { sent.clear(); text = value }
+    }
+}
+
+@Composable
+internal fun rememberTyped(model: String): TypedText =
+    androidx.compose.runtime.remember { TypedText(model) }.also { it.model(model) }
