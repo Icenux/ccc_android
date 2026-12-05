@@ -195,7 +195,7 @@ fun ConversationsScreen(
     }
     groupMenu?.let { name -> GroupDialog(name, actions, onClose = { groupMenu = null }) }
     cardMenu?.let { conversation -> CardMenuDialog(conversation, actions, onClose = { cardMenu = null }) }
-    if (newTask) NewTaskDialog(state.conversations, onClose = { newTask = false }, onAdd = actions.addTask)
+    if (newTask) TaskDialog(null, onClose = { newTask = false }, conversations = state.conversations, onSave = actions.addTask)
     when (popup) {
         HomePopup.SEARCH -> {
             val close = { popup = null; actions.search("") }

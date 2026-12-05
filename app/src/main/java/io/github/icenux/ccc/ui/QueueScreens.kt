@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
+import io.github.icenux.ccc.data.Conversation
 import io.github.icenux.ccc.data.Task
 import io.github.icenux.ccc.data.Tasks
 import io.github.icenux.ccc.ui.theme.CccColors
@@ -101,7 +103,7 @@ fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifie
         }
     }
     editing?.let { task ->
-        TaskDialog(task, onClose = { editing = null }) { text, whenText, done -> actions.edit(task.id, text, whenText, done) }
+        TaskDialog(task, onClose = { editing = null }) { _, text, whenText, done -> actions.edit(task.id, text, whenText, done) }
     }
     if (adding) {
         TaskDialog(null, onClose = { adding = false }) { _, text, whenText, done -> actions.add(text, whenText, done) }
@@ -146,23 +148,37 @@ private fun TaskCard(position: Int, task: Task, last: Boolean, actions: TasksAct
 }
 
 /**
- * A task's text and when it may start (empty: as soon as possible; HH:MM, YYYY-MM-DD HH:MM, reset). It closes once
- * ccc took it: refused (a time it cannot read, say), it stays open with what was typed.
+ * A task's text and when it may start (empty: as soon as possible; HH:MM, YYYY-MM-DD HH:MM, reset): [task] to edit,
+ * or a new one — from the Tasks tab with [conversations] to choose whose queue it goes to (null: the queue is known).
+ * [onSave] gets that conversation's id (-1: none to choose). It closes once ccc took it: refused (a time it cannot
+ * read, say), it stays open with what was typed.
  */
 @Composable
-private fun TaskDialog(task: Task?, onClose: () -> Unit = {}, onSave: (String, String, (Boolean) -> Unit) -> Unit) {
+internal fun TaskDialog(
+    task: Task?,
+    onClose: () -> Unit,
+    conversations: List<Conversation>? = null,
+    onSave: (Int, String, String, (Boolean) -> Unit) -> Unit,
+) {
     var saving by remember { mutableStateOf(false) }
+    var id by rememberSaveable { mutableIntStateOf(conversations?.firstOrNull()?.id ?: -1) }
     var text by rememberSaveable(task?.id) { mutableStateOf(task?.text.orEmpty()) }
-    var whenText by rememberSaveable(task?.id) {
-        mutableStateOf(task?.notBefore?.take(16)?.replace('T', ' ').orEmpty())
-    }
+    var whenText by rememberSaveable(task?.id) { mutableStateOf(minuteStamp(task?.notBefore)) }
+    // With the conversation to choose above it, the text has a little less room.
+    val lines = if (conversations == null) 4 to 10 else 3 to 8
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(if (task == null) R.string.task_add else R.string.task_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 4, keyboardOptions = SentenceKeyboard, maxLines = 10,
-                    modifier = Modifier.fillMaxWidth())
+                if (conversations != null) {
+                    Picker(
+                        stringResource(R.string.queue_for_conversation), id.toString(),
+                        conversations.map { it.id.toString() to it.name },
+                    ) { id = it.toInt() }
+                }
+                OutlinedTextField(value = text, onValueChange = { text = it }, minLines = lines.first, keyboardOptions = SentenceKeyboard,
+                    maxLines = lines.second, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = whenText,
                     onValueChange = { whenText = it },
@@ -177,9 +193,9 @@ private fun TaskDialog(task: Task?, onClose: () -> Unit = {}, onSave: (String, S
             TextButton(
                 onClick = {
                     saving = true
-                    onSave(text.trim(), whenText.trim()) { ok -> saving = false; if (ok) onClose() }
+                    onSave(id, text.trim(), whenText.trim()) { ok -> saving = false; if (ok) onClose() }
                 },
-                enabled = text.isNotBlank() && !saving,
+                enabled = text.isNotBlank() && (conversations == null || id >= 0) && !saving,
             ) {
                 Text(stringResource(R.string.save))
             }

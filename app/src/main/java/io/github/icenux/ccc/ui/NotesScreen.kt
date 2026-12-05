@@ -147,7 +147,7 @@ fun NotesScreen(state: NotesState, snackbar: SnackbarHostState, actions: NotesAc
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(noteName(note), color = CccColors.Title, fontWeight = FontWeight.Bold, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                            Text(note.modified.take(16).replace('T', ' '), style = MaterialTheme.typography.labelMedium,
+                            Text(minuteStamp(note.modified), style = MaterialTheme.typography.labelMedium,
                                 color = CccColors.Muted, maxLines = 1)
                         }
                     }

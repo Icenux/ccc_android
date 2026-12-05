@@ -235,3 +235,6 @@ internal fun SwitchRow(
         androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
+
+/** "2025-10-21 14:05": an ISO time of ccc's to the minute, as it stands (no time zone is applied); "" for none. */
+internal fun minuteStamp(iso: String?): String = iso?.take(16)?.replace('T', ' ').orEmpty()
