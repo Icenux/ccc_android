@@ -12,6 +12,7 @@ import io.github.icenux.ccc.data.ReleaseApi
 import io.github.icenux.ccc.data.Versions
 import io.github.icenux.ccc.notify.ApkInstaller
 import io.github.icenux.ccc.data.CccApi
+import io.github.icenux.ccc.data.Change
 import io.github.icenux.ccc.data.Conversation
 import io.github.icenux.ccc.data.ConversationDetail
 import io.github.icenux.ccc.data.Device
@@ -90,6 +91,10 @@ data class AppUpdateState(val phase: Phase = Phase.IDLE, val progress: Float = 0
 private const val PROMPT_POLL_MS = 2_000L
 private const val SUBAGENTS_POLL_MS = 3_000L
 
+/** While only events of the stream refresh the list: how often the status and the usage limits are read again anyway. */
+private const val STATUS_EVERY_MS = 30_000L
+private const val USAGE_EVERY_MS = 60_000L
+
 /** How often the app looks for a new release when it comes to the foreground. */
 private const val RELEASE_CHECK_MS = 6 * 60 * 60 * 1000L
 
@@ -109,6 +114,8 @@ data class QueueEntry(
 private data class Seven<A, B, C, D, E, F, G>(
     val a: A, val b: B, val c: C, val d: D, val e: E, val f: F, val g: G,
 )
+
+private data class Four<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 data class HomeState(
     val status: Status? = null,
@@ -820,6 +827,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         api = null
         events?.cancel()
+        screenChanges.cancel()
+        listChanges.cancel()
         reachability.reached()
         _home.value = HomeState()
         _conversation.value = null
@@ -849,6 +858,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun restartEvents() {
         events?.cancel()
+        // Whatever of the stream before still waits: the new stream starts with everything read anew.
+        screenChanges.cancel()
+        listChanges.cancel()
         val client = api ?: return
         if (!foreground) return
         events = viewModelScope.launch {
@@ -864,7 +876,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 refresh()
                                 _conversation.value?.let { reloadConversation(it.id) }
                             }
-                            is ServerEvent.Changed -> onChange(event.change.conversations, event.change.removed)
+                            is ServerEvent.Changed -> onChange(event.change)
                         }
                     }
                 } catch (e: CancellationException) {
@@ -889,20 +901,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun onChange(changed: List<Int>, removed: List<Int>) {
-        // What is on screen first: the open conversation's new messages must not wait for the seven
-        // requests of the list's refresh (which now runs beside it).
+    /**
+     * A change told by the events stream. While Claude writes there is one every second, so both halves take them
+     * one at a time and merge what comes meanwhile (see [Conflated]); what is on screen does not wait for the list.
+     */
+    private fun onChange(change: Change) {
+        screenChanges.offer(change)
+        listChanges.offer(change)
+    }
+
+    private val screenChanges = Conflated(viewModelScope, ::mergeChanges, ::showChange)
+    private val listChanges = Conflated(viewModelScope, ::mergeChanges, ::refreshFor)
+
+    /** What is open of the changed conversations: its chat, its queue, its overview, its agents. */
+    private suspend fun showChange(change: Change) {
         val open = _conversation.value?.id
-        if (open != null && open in removed) {
+        if (open != null && open in change.removed) {
             _screens.update { stack -> stack.filterNot { it is Screen.Conversation && it.id == open } }
             _conversation.value = null
-        } else if (open != null && open in changed) {
+        } else if (open != null && open in change.conversations) {
             reloadConversation(open)
         }
-        viewModelScope.launch { refresh() }
-        _tasks.value?.id?.takeIf { it in changed }?.let { reloadTasks(it) }
-        _overview.value?.id?.takeIf { it in changed }?.let { reloadOverview(it) }
-        more.agents.value?.id?.takeIf { it in changed }?.let { more.reloadAgents(it) }
+        _tasks.value?.id?.takeIf { it in change.conversations }?.let { reloadTasks(it) }
+        _overview.value?.id?.takeIf { it in change.conversations }?.let { reloadOverview(it) }
+        more.agents.value?.id?.takeIf { it in change.conversations }?.let { more.reloadAgents(it) }
     }
 
     // --- the list ----------------------------------------------------------------------
@@ -946,10 +968,65 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             reachability.reached()
-            viewModelScope.launch {
-                val usage = optional { client.usage() }
-                if (api === client) _home.update { it.copy(usage = usage) }
+            statusRead = System.currentTimeMillis()
+            loadUsage(client)
+            if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
+        }
+    }
+
+    /** When the status and the usage were last read (ms): after a mere change they are read again only now and then. */
+    private var statusRead = 0L
+    private var usageRead = 0L
+
+    private fun loadUsage(client: CccApi) {
+        usageRead = System.currentTimeMillis()
+        viewModelScope.launch {
+            val usage = optional { client.usage() }
+            if (api === client) _home.update { it.copy(usage = usage) }
+        }
+    }
+
+    /**
+     * The main screen after [change] of the events stream: the list of conversations, and of the rest only what
+     * the change may have touched ([listFollowUp]) — not all seven requests of [refresh] for every line Claude
+     * writes. The preset prompts are no conversation's: an event never changes them.
+     */
+    private suspend fun refreshFor(change: Change) {
+        val client = api ?: return
+        val before = _home.value
+        if (!before.loaded) return refresh()  // nothing to compare with yet
+        guard {
+            val now = System.currentTimeMillis()
+            if (change.conversations.isEmpty() && change.removed.isEmpty()) {
+                // Only a new ccc version: it is the status that says so.
+                val status = client.status()
+                if (api === client) _home.update { it.copy(status = status) }
+                statusRead = now
+                return@guard
             }
+            val conversations = client.conversations()
+            if (api !== client) return@guard
+            val follow = listFollowUp(change, before.conversations, before.archived, conversations)
+            // The status also says whether the daemon runs and a restart is due, which no event tells.
+            val wantStatus = change.update || follow.attention || now - statusRead >= STATUS_EVERY_MS
+            val (status, archived, attention, groups) = coroutineScope {
+                val a = if (wantStatus) async { client.status() } else null
+                val b = if (follow.archived) async { client.conversations(archived = true) } else null
+                val c = if (follow.attention) async { client.permissions() to client.waiting() } else null
+                val d = if (follow.groups) async { client.groups() } else null
+                Four(a?.await(), b?.await(), c?.await(), d?.await())
+            }
+            if (api !== client) return@guard
+            if (status != null) statusRead = now
+            _home.update {
+                it.copy(
+                    status = status ?: it.status, conversations = conversations, archived = archived ?: it.archived,
+                    permissions = attention?.first ?: it.permissions, waiting = attention?.second ?: it.waiting,
+                    ownGroups = groups?.own ?: it.ownGroups, unreachable = false,
+                )
+            }
+            reachability.reached()
+            if (now - usageRead >= USAGE_EVERY_MS) loadUsage(client)
             if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
         }
     }
