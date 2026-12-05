@@ -112,15 +112,35 @@ class ShellTest {
     }
 
     @Test
-    fun `a note being written has no bottom bar to leave it by`() {
-        // The bar went elsewhere at once, past the editor's "save or discard?": the editor has the whole screen.
+    fun `a screen with unsaved text keeps the bottom bar, which leaves only through its question`() {
+        val tabs = mutableListOf<HomeTab>()
+        var asked: (() -> Unit)? = null
         compose.setContent {
             AppShell(
-                ShellState(Screen.Notes, HomeState(), "computer", null, writing = true),
-                ShellActions(tab = {}, screen = {}),
-            ) { Box(Modifier.fillMaxSize()) }
+                ShellState(Screen.Notes, HomeState(), "computer", null),
+                ShellActions(tab = { tabs += it }, screen = {}),
+            ) {
+                // What a note's editor does while its text is not saved.
+                val guard = LocalLeaveGuard.current
+                androidx.compose.runtime.DisposableEffect(guard) {
+                    guard?.ask = { proceed -> asked = proceed }
+                    onDispose { guard?.ask = null }
+                }
+                Box(Modifier.fillMaxSize())
+            }
         }
-        compose.onNodeWithText(compose.activity.getString(io.github.icenux.ccc.R.string.more)).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(io.github.icenux.ccc.R.string.nav_dashboard)).performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<HomeTab>(), tabs)  // not gone yet: the editor asks "save or discard?"
+        asked!!.invoke()  // answered
+        assertEquals(listOf(HomeTab.DASHBOARD), tabs)
+    }
+
+    @Test
+    fun `without anything unsaved the bottom bar goes at once`() {
+        var went = 0
+        LeaveGuard().leave { went++ }
+        assertEquals(1, went)
     }
 
     @Test

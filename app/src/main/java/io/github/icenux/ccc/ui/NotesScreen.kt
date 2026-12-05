@@ -40,6 +40,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -224,8 +226,18 @@ private fun NoteEditor(note: Note, archived: Boolean, snackbar: SnackbarHostStat
         saving = true
         actions.save(note, text) { ok -> saving = false; if (ok) then() }
     }
-    val leave = { if (dirty) discarding = true else actions.close() }
+    // Where to after "save or discard?": null is the list of notes (Back), else where the bottom bar or the menu led.
+    var leavingTo by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val leave = { leavingTo = null; if (dirty) discarding = true else actions.close() }
     BackHandler(onBack = leave)
+    // The bottom bar and the menu stay (as on the list of notes), but with unsaved text they ask first, as Back does.
+    val guard = LocalLeaveGuard.current
+    val unsaved by rememberUpdatedState(dirty)
+    DisposableEffect(guard) {
+        val ask: (() -> Unit) -> Unit = { proceed -> if (unsaved) { leavingTo = proceed; discarding = true } else proceed() }
+        guard?.ask = ask
+        onDispose { if (guard?.ask === ask) guard.ask = null }
+    }
     Scaffold(
         topBar = { Bar(noteName(note), null, leave) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -276,13 +288,13 @@ private fun NoteEditor(note: Note, archived: Boolean, snackbar: SnackbarHostStat
             title = { Text(stringResource(R.string.note_discard_title)) },
             text = { Text(stringResource(R.string.note_discard_text)) },
             confirmButton = {
-                TextButton(onClick = { discarding = false; save { actions.close() } }, enabled = canSave) {
+                TextButton(onClick = { discarding = false; save { (leavingTo ?: actions.close)() } }, enabled = canSave) {
                     Text(stringResource(R.string.note_save_and_leave))
                 }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { discarding = false; actions.close() }) { Text(stringResource(R.string.note_discard), color = CccColors.Error) }
+                    TextButton(onClick = { discarding = false; (leavingTo ?: actions.close)() }) { Text(stringResource(R.string.note_discard), color = CccColors.Error) }
                     TextButton(onClick = { discarding = false }) { Text(stringResource(R.string.cancel)) }
                 }
             },
