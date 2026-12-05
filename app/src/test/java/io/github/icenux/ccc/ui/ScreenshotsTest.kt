@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.icenux.ccc.data.Language
 import io.github.icenux.ccc.data.Settings
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.view.drawToBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText

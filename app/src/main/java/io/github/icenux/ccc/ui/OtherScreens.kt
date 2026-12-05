@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
@@ -54,7 +55,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -66,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -97,7 +98,6 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
@@ -856,7 +856,8 @@ fun SetupContent(
 
     val context = LocalContext.current
     var address by rememberSaveable { mutableStateOf(server) }
-    var token by rememberSaveable { mutableStateOf("") }
+    // The secure field keeps its text itself (the fields that hide it by a VisualTransformation are deprecated).
+    val token = rememberTextFieldState()
     // Not saved: after the screen is made anew (turned while connecting) the answer goes to the old one, and a saved
     // "busy" stayed on for good — no way to connect again.
     var busy by remember { mutableStateOf(false) }
@@ -865,10 +866,10 @@ fun SetupContent(
     var signOutAsk by remember { mutableStateOf<Device?>(null) }
     var signOutSelfAsk by remember { mutableStateOf(false) }
     val connect = {
-        if (address.isNotBlank() && token.isNotBlank() && !busy) {
+        if (address.isNotBlank() && token.text.isNotBlank() && !busy) {
             focus.clearFocus()
             busy = true
-            onConnect(address, token) { busy = false }
+            onConnect(address, token.text.toString()) { busy = false }
         }
     }
     // The QR code of `ccc api pair`: the library's own screen asks for the camera and reads it.
@@ -965,20 +966,17 @@ fun SetupContent(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
+            OutlinedSecureTextField(
+                state = token,
                 label = { Text(stringResource(R.string.setup_token)) },
                 placeholder = { Text(stringResource(R.string.setup_token_hint)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { connect() }),
+                onKeyboardAction = { connect() },
                 modifier = Modifier.fillMaxWidth(),
             )
             CccButton(
                 onClick = { connect() },
-                enabled = address.isNotBlank() && token.isNotBlank() && !busy,
+                enabled = address.isNotBlank() && token.text.isNotBlank() && !busy,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.height(24.dp)) else Text(stringResource(R.string.setup_connect))
