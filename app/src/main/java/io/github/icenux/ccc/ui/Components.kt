@@ -212,6 +212,7 @@ internal fun contextColor(context: io.github.icenux.ccc.data.ContextFill) = when
     "warn" -> CccColors.Amber
     else -> CccColors.Muted
 }
+
 /**
  * A label with a switch at its end, for an on/off choice; [help] is a line under the label. The label's look is the
  * caller's ([style], [color]: unspecified takes what the place around it has).
@@ -271,3 +272,36 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.approvalItems(
         }
     }
 }
+
+/**
+ * The text of a field that the view model keeps too (the search, the list's filter). The field shows what was typed
+ * at once: shown from the model's flow, it came back a moment later, and fast typing lost letters and moved the
+ * cursor. The model's value is taken only when it is no echo of what was typed here (the model was reset).
+ */
+internal class TypedText(initial: String) {
+    var text by androidx.compose.runtime.mutableStateOf(initial)
+        private set
+
+    /** What was typed and has not come back from the model yet. */
+    private val sent = ArrayDeque<String>()
+    private var seen = initial
+
+    fun type(value: String) {
+        text = value
+        sent.addLast(value)
+        if (sent.size > 64) sent.removeFirst()
+    }
+
+    /** The model's value now. */
+    fun model(value: String) {
+        if (value == seen) return
+        seen = value
+        val echo = sent.indexOf(value)
+        if (echo >= 0) repeat(echo + 1) { sent.removeFirst() }  // ours, with everything typed before it
+        else { sent.clear(); text = value }
+    }
+}
+
+@Composable
+internal fun rememberTyped(model: String): TypedText =
+    androidx.compose.runtime.remember { TypedText(model) }.also { it.model(model) }

@@ -98,10 +98,11 @@ internal fun FloatingWindow(
 @Composable
 fun SearchPopup(state: SearchState, onSearch: (String) -> Unit, onOpen: (Int) -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
+    val typed = rememberTyped(state.query)
     TopPopup(onDismiss) {
         OutlinedTextField(
-            value = state.query,
-            onValueChange = onSearch,
+            value = typed.text,
+            onValueChange = { typed.type(it); onSearch(it) },
             placeholder = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = CccColors.Cyan) },
             trailingIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.close)) } },

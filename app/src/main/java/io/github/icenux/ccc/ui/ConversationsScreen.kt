@@ -540,15 +540,16 @@ private fun WaitingBanner(state: HomeState, onNext: () -> Unit) {
 @Composable
 private fun SearchField(words: String, states: Set<Char>, onChange: (String) -> Unit, onState: (Char) -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val typed = rememberTyped(words)
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
-            value = words,
-            onValueChange = onChange,
+            value = typed.text,
+            onValueChange = { typed.type(it); onChange(it) },
             placeholder = { Text(stringResource(R.string.filter_hint)) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
-                if (words.isNotEmpty()) {
-                    IconButton(onClick = { onChange("") }) {
+                if (typed.text.isNotEmpty()) {
+                    IconButton(onClick = { typed.type(""); onChange("") }) {
                         Icon(Icons.Filled.Clear, stringResource(R.string.clear))
                     }
                 }
