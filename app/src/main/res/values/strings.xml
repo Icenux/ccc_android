@@ -60,8 +60,10 @@
     <string name="update_button">Update</string>
     <string name="update_title">Update ccc</string>
     <string name="update_do">Update now</string>
-    <string name="update_android">The Android app changed too — it comes as a new release.</string>
     <string name="update_confirm_hint">ccc installs the new version and restarts. Interactive conversations keep running.</string>
+    <string name="update_installing">Installing ccc %1$s…</string>
+    <string name="update_installing_any">Installing the ccc update…</string>
+    <string name="update_installing_hint">ccc restarts when it is done. Interactive conversations keep running.</string>
     <string name="update_notification_title">ccc update available</string>
     <string name="app_downloading">Downloading…</string>
     <string name="app_update_button">Download and install</string>
@@ -81,6 +83,7 @@
     <string name="new_conversation">New conversation</string>
     <string name="usage_five_hour">5 hours</string>
     <string name="usage_seven_day">7 days</string>
+    <string name="usage_credits">Usage credits are on: work goes on past these limits.</string>
     <string name="usage_resets">resets %1$s (in %2$s)</string>
 
     <!-- States (ccc\'s QueueStatus) -->
@@ -138,6 +141,7 @@
     <string name="error_qr">That is not a ccc QR code. Use the one from ccc api pair.</string>
     <string name="error_pairing">The QR code is wrong, used or has run out. Make a new one (ccc api pair).</string>
     <string name="error_server_address">That isn\'t an address.</string>
+    <string name="error_server_http">Plain http works only inside a private network or the tailnet (Tailscale). Anywhere else use https://.</string>
 
     <!-- Round 1: managing conversations -->
     <string name="conversations">Conversations</string>
@@ -446,6 +450,7 @@
     <string name="goal_following">following</string>
     <string name="goal_round_of">round %1$d of %2$d</string>
     <string name="goal_elapsed">%1$s elapsed</string>
+    <string name="goal_took">took %1$s</string>
     <string name="goal_round">Round %1$d</string>
     <string name="goal_round_done">done</string>
     <string name="goal_running">running</string>

@@ -31,11 +31,19 @@ class ListFilterTest {
     }
 
     @Test
-    fun `a conversation whose terminal Claude works counts as running, but only when the queue is idle`() {
+    fun `a conversation whose terminal Claude works counts as running, whatever the queue's state`() {
         val busy = Conversation(1, "api", "/p/api", "idle", "interactive", liveBusy = true)
         assertEquals(ConversationStatus.RUNNING, busy.state)
         assertTrue(ListFilter.of(setOf('!'), "").matches(busy))
-        assertEquals(ConversationStatus.BLOCKED_ERROR, busy.copy(status = "blocked_error").state)
+        // As ccc's own filter and its overview ("working"): the stored state doesn't hide that Claude works.
+        for (status in listOf("blocked_error", "waiting_retry", "paused_limit")) {
+            val stored = busy.copy(status = status)
+            assertEquals(ConversationStatus.RUNNING, stored.state)
+            assertTrue(ListFilter.of(setOf('!'), "").matches(stored))
+            // "Stopped on an error" goes by the queue's own state, there as here.
+            assertEquals(status == "blocked_error", ListFilter.of(setOf('x'), "").matches(stored))
+        }
+        assertEquals(ConversationStatus.BLOCKED_ERROR, busy.copy(status = "blocked_error", liveBusy = false).state)
         assertEquals(ConversationStatus.IDLE, busy.copy(liveBusy = false).state)
         assertEquals(ConversationStatus.RUNNING, ConversationDetail(1, "api", "/p", "idle", "interactive", liveBusy = true).state)
     }

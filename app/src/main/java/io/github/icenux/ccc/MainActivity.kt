@@ -60,8 +60,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import io.github.icenux.ccc.data.Language
+import io.github.icenux.ccc.ui.SetupActions
 import io.github.icenux.ccc.ui.SetupContent
 import io.github.icenux.ccc.ui.SetupScreen
+import io.github.icenux.ccc.ui.SetupState
 import io.github.icenux.ccc.ui.theme.CccTheme
 
 /** The longest export handed to the share sheet as text (characters; two bytes each in the intent). */
@@ -258,43 +260,45 @@ private fun App(model: AppViewModel) {
     fun ScreenContent(screen: Screen) {
      when (screen) {
         Screen.Setup -> SetupScreen(
-            server = model.server,
-            signedIn = screens.size > 1,
-            notifications = notifications,
-            listDetails = listDetails,
-            onListDetail = model::setListDetail,
+            state = SetupState(
+                server = model.server,
+                signedIn = screens.size > 1,
+                notifications = notifications,
+                listDetails = listDetails,
+                devices = devices,
+                deviceHistory = deviceHistory,
+                invite = invite,
+                currentServer = model.server,
+                language = model.language,
+            ),
+            actions = SetupActions(
+                listDetail = model::setListDetail,
+                connect = model::connect,
+                notifications = model::setNotifications,
+                signOut = model::signOut,
+                devices = model::loadDevices,
+                signOutDevice = model::signOutDevice,
+                scan = model::scanned,
+                pair = model::pair,
+                inviteDismissed = model::inviteDismissed,
+                language = { model.setLanguage(it); (context as? android.app.Activity)?.recreate() },
+            ),
             snackbar = snackbar,
             onBack = if (screens.size > 1) model::back else null,
-            onConnect = model::connect,
-            language = model.language,
-            onLanguage = { model.setLanguage(it); (context as? android.app.Activity)?.recreate() },
-            onNotifications = model::setNotifications,
-            onSignOut = model::signOut,
-            devices = devices,
-            deviceHistory = deviceHistory,
-            onDevices = model::loadDevices,
-            onSignOutDevice = model::signOutDevice,
-            invite = invite,
-            currentServer = model.server,
-            onScan = model::scanned,
-            onPair = model::pair,
-            onInviteDismissed = model::inviteDismissed,
         )
         Screen.AddServer -> SetupScreen(
-            server = "",
-            signedIn = false,
-            notifications = notifications,
-            listDetails = listDetails,
-            onListDetail = model::setListDetail,
+            state = SetupState(server = "", signedIn = false, notifications = notifications, listDetails = listDetails, invite = invite),
+            actions = SetupActions(
+                listDetail = model::setListDetail,
+                connect = model::connect,
+                notifications = model::setNotifications,
+                signOut = model::signOut,
+                scan = model::scanned,
+                pair = model::pair,
+                inviteDismissed = model::inviteDismissed,
+            ),
             snackbar = snackbar,
             onBack = model::back,
-            onConnect = model::connect,
-            onNotifications = model::setNotifications,
-            onSignOut = model::signOut,
-            invite = invite,
-            onScan = model::scanned,
-            onPair = model::pair,
-            onInviteDismissed = model::inviteDismissed,
             adding = true,
         )
         Screen.Conversations -> if (home.unreachable && !home.loaded) {
@@ -452,28 +456,32 @@ private fun App(model: AppViewModel) {
             connection = {
                 SetupContent(
                     Modifier.fillMaxWidth(),
-                    server = model.server,
-                    signedIn = true,
-                    notifications = notifications,
-                    listDetails = listDetails,
-                    onListDetail = model::setListDetail,
-                    onConnect = model::connect,
-                    onNotifications = model::setNotifications,
-                    onSignOut = model::signOut,
-                    devices = devices,
-                    deviceHistory = deviceHistory,
-                    onDevices = model::loadDevices,
-                    onSignOutDevice = model::signOutDevice,
-                    invite = invite,
-                    currentServer = model.server,
-                    onScan = model::scanned,
-                    onPair = model::pair,
-                    onInviteDismissed = model::inviteDismissed,
+                    SetupState(
+                        server = model.server,
+                        signedIn = true,
+                        notifications = notifications,
+                        listDetails = listDetails,
+                        devices = devices,
+                        deviceHistory = deviceHistory,
+                        invite = invite,
+                        currentServer = model.server,
+                        servers = servers,
+                    ),
+                    SetupActions(
+                        listDetail = model::setListDetail,
+                        connect = model::connect,
+                        notifications = model::setNotifications,
+                        signOut = model::signOut,
+                        devices = model::loadDevices,
+                        signOutDevice = model::signOutDevice,
+                        scan = model::scanned,
+                        pair = model::pair,
+                        inviteDismissed = model::inviteDismissed,
+                        switchServer = model::switchServer,
+                        forgetServer = model::forgetServer,
+                        addServer = model::addServer,
+                    ),
                     showLanguage = false,
-                    servers = servers,
-                    onSwitchServer = model::switchServer,
-                    onForgetServer = model::forgetServer,
-                    onAddServer = model::addServer,
                 )
             },
             state = cccSettings,

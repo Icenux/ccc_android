@@ -24,6 +24,7 @@ import io.github.icenux.ccc.data.NewConversation
 import io.github.icenux.ccc.data.Pairing
 import io.github.icenux.ccc.data.PairingInvite
 import io.github.icenux.ccc.data.Permission
+import io.github.icenux.ccc.data.PlainHttpRefused
 import io.github.icenux.ccc.data.PromptPreset
 import io.github.icenux.ccc.data.SearchHit
 import io.github.icenux.ccc.data.Session
@@ -33,8 +34,6 @@ import io.github.icenux.ccc.data.Status
 import io.github.icenux.ccc.data.Usage
 import io.github.icenux.ccc.data.Waiting
 import io.github.icenux.ccc.notify.WatchService
-import java.io.IOException
-import kotlinx.serialization.SerializationException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -94,6 +93,9 @@ private const val SUBAGENTS_POLL_MS = 3_000L
 /** While only events of the stream refresh the list: how often the status and the usage limits are read again anyway. */
 private const val STATUS_EVERY_MS = 30_000L
 private const val USAGE_EVERY_MS = 60_000L
+/** How often, and how many times, the status is read while ccc installs an update (ten minutes in all). */
+private const val INSTALL_LOOK_MS = 5_000L
+private const val INSTALL_LOOKS = 120
 
 /** How often the app looks for a new release when it comes to the foreground. */
 private const val RELEASE_CHECK_MS = 6 * 60 * 60 * 1000L
@@ -424,6 +426,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 else UpdateOutcome(false, describe(failure), restart)
             delay(3_000)
             refresh()
+            followInstall(client)
+        }
+    }
+
+    /**
+     * While ccc installs an update the banner says so, and no event tells how it ended when it failed (ccc doesn't
+     * restart then): the status is looked at until it says. Quietly — once ccc restarts it can't be reached, and
+     * the events stream reads everything anew when it is back.
+     */
+    private suspend fun followInstall(client: CccApi) {
+        var looks = 0
+        while (api === client && _home.value.status?.update?.installing != null && looks++ < INSTALL_LOOKS) {
+            delay(INSTALL_LOOK_MS)
+            val status = optional { client.status() } ?: return
+            if (api === client) _home.update { it.copy(status = status) }
         }
     }
 
@@ -610,31 +627,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Try the server and token; keep them when ccc answers. */
     fun connect(server: String, token: String, onDone: (Boolean) -> Unit) {
         val candidate = runCatching { CccApi(server, token) }.getOrElse {
-            _message.value = text(R.string.error_server_address)
+            _message.value = addressProblem(it)
             onDone(false)
             return
         }
         viewModelScope.launch {
             val failure = apiFailure {
                 candidate.status()
-                // A new token replaces the old one on this phone: sign the old device out on ccc, so it
-                // doesn't stay in the list as a phone nobody uses (not when it is the same token).
-                // Only on the same ccc: a QR or token for another server must not reach out to the old one.
-                val sameServer = Pairing.origin(settings.server) == Pairing.origin(server)
-                val previous = api.takeIf { settings.token != token && sameServer }
-                settings.save(server, token)
-                _servers.value = settings.servers
-                previous?.let { signOutOwnDevice(it) }
-                use(server, token)
+                signedIn(server, token)
             }
             // A typed token that ccc doesn't know is not "signed out on the computer". (Something that answers there
             // but is no ccc this app can read: not signed in either, and said so.)
             if (failure != null) {
-                _message.value = if (failure is ApiException && failure.code == 401) text(R.string.error_token_wrong) else describe(failure)
+                _message.value =
+                    if (failure is ApiException && failure.code == 401 && failure.fromCcc) text(R.string.error_token_wrong)
+                    else describe(failure)
             }
             onDone(failure == null)
         }
     }
+
+    /** ccc at [server] took [token]: they are kept and everything goes there from now on. */
+    private suspend fun signedIn(server: String, token: String) {
+        // A new token replaces the old one on this phone: sign the old device out on ccc, so it
+        // doesn't stay in the list as a phone nobody uses (not when it is the same token).
+        // Only on the same ccc: a QR or token for another server must not reach out to the old one.
+        val sameServer = Pairing.origin(settings.server) == Pairing.origin(server)
+        val previous = api.takeIf { settings.token != token && sameServer }
+        settings.save(server, token)
+        _servers.value = settings.servers
+        previous?.let { signOutOwnDevice(it) }
+        use(server, token)
+    }
+
+    /** Why [CccApi] took no address: one that is none, or plain http to where it may not go. */
+    private fun addressProblem(e: Throwable): String =
+        text(if (e is PlainHttpRefused) R.string.error_server_http else R.string.error_server_address)
 
     private val _servers = MutableStateFlow(settings.servers)
     /** Every ccc this phone is signed in to (#80); [server] is the one in use. */
@@ -717,7 +745,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val invite = _invite.value ?: return
         _invite.value = null
         val unpaired = runCatching { CccApi(invite.server) }.getOrElse {
-            _message.value = text(R.string.error_server_address)
+            _message.value = addressProblem(it)
             onDone(false)
             return
         }
@@ -725,9 +753,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             var token = ""
             val failure = apiFailure { token = unpaired.pair(invite.code, deviceName()).token }
             if (failure == null) {
-                connect(invite.server, token, onDone)
+                // Kept at once, with no other call in between: the code is spent and ccc has this phone in its
+                // list, so a connection lost right now must not throw the token away (the list then shows offline).
+                signedIn(invite.server, token)
+                onDone(true)
             } else {
-                _message.value = if (failure is ApiException && failure.code == 401) text(R.string.error_pairing) else describe(failure)
+                _message.value =
+                    if (failure is ApiException && failure.code == 401 && failure.fromCcc) text(R.string.error_pairing)
+                    else describe(failure)
                 onDone(false)
             }
         }
@@ -853,7 +886,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // ccc's own answer, even an error, means it is there. (An unreadable event is no reason to give the
                 // stream up either: connect again and reload.)
-                if (failure is IOException && (failure !is ApiException || !failure.fromCcc)) serverFailed()
+                if (failure != null && unreached(failure)) serverFailed()
                 // Closed or broken: connect again, waiting longer each time.
                 _home.update { it.copy(live = false) }
                 delay(wait)
@@ -1565,18 +1598,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun guard(block: suspend () -> Unit): Boolean {
         val failure = apiFailure(block) ?: return true
         _message.value = describe(failure)
-        if (failure is IOException && failure !is ApiException) serverFailed()
+        if (unreached(failure)) serverFailed()
         return false
     }
 
     /** A failed call ([apiFailure]) as the person is told it. */
-    private fun describe(e: Exception): String = when {
-        e is ApiException && e.code == 401 -> text(R.string.error_token)
-        e is ApiException -> e.message ?: text(R.string.error_network)
-        // The server answered, but with something this app cannot read (an older or newer ccc).
-        e is SerializationException -> text(R.string.error_unreadable)
-        else -> text(R.string.error_network)
-    }
+    private fun describe(e: Exception): String = failureText(e)?.let(::text) ?: e.message.orEmpty()
 
     private fun text(id: Int): String = getApplication<Application>().getString(id)
 

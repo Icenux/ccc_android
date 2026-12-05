@@ -174,6 +174,8 @@ internal fun GoalLoop(goal: Goal, name: String, active: Boolean, onStop: () -> U
             now.longValue = secondsSince(goal.createdAt) ?: 0L
         }
     }
+    // An ended loop: how long it really ran (ccc says when it ended), never a clock still counting from its start.
+    val time = if (running) clock(now.longValue) else goal.tookSeconds?.let(::clock)
     val fraction = if (goal.maxRounds <= 0) 0f else (goal.round - (if (running) 0.5f else 0f)) / goal.maxRounds
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         HudPanel(accent = CccColors.LineBright, glow = running) {
@@ -184,10 +186,10 @@ internal fun GoalLoop(goal: Goal, name: String, active: Boolean, onStop: () -> U
                     Caption(stringResource(R.string.goal))
                     Text(goal.goal, style = MaterialTheme.typography.titleMedium, color = CccColors.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(
-                        // The time only while it runs: ccc tells the app when a loop began, not when it ended, so for
-                        // a finished one "elapsed" kept growing (a day later: "1440:05").
+                        // No time for an ended loop of an older ccc, which doesn't say when it ended: counted from its
+                        // start, "elapsed" kept growing (a day later: "1440:05").
                         stringResource(R.string.goal_round_of, goal.round, goal.maxRounds) +
-                            if (running) " · " + stringResource(R.string.goal_elapsed, clock(now.longValue)) else "",
+                            time?.let { " · " + stringResource(if (running) R.string.goal_elapsed else R.string.goal_took, it) }.orEmpty(),
                         style = MaterialTheme.typography.labelMedium, color = CccColors.Dim,
                     )
                     if (goal.checkCommand.isNotEmpty()) {
@@ -209,7 +211,8 @@ internal fun GoalLoop(goal: Goal, name: String, active: Boolean, onStop: () -> U
             StepRow(
                 stringResource(R.string.goal_round, goal.round),
                 if (running) goal.phaseLabel.ifBlank { stringResource(R.string.goal_running) } else goal.statusLabel,
-                if (running) clock(now.longValue) else "",
+                // The whole loop's time is no round's own: for an ended one it stands above only.
+                if (running) time.orEmpty() else "",
                 if (running) Step.RUNNING else Step.DONE,
             )
             if (running && goal.round < goal.maxRounds) {

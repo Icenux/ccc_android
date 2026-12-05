@@ -74,7 +74,8 @@ class CccApiTest {
 
     @Test
     fun `plain http is taken only for a private or Tailscale address`() {
-        fun refused(server: String) = runCatching { CccApi(server, "secret") }.exceptionOrNull() is IllegalArgumentException
+        // A kind of its own: the person is told to use https, not that the address is none.
+        fun refused(server: String) = runCatching { CccApi(server, "secret") }.exceptionOrNull() is PlainHttpRefused
         assertTrue(refused("http://8.8.8.8:8737"))
         assertTrue(refused("http://git.example.com"))
         assertTrue(refused("http://git.example.ts.net.evil.example.com/api/v1"))
@@ -85,6 +86,8 @@ class CccApiTest {
         assertFalse(refused("https://git.example.com"))
         // No scheme is https.
         assertFalse(refused("git.example.com"))
+        // What is no address at all stays the plain kind.
+        assertTrue(runCatching { CccApi(" ", "secret") }.exceptionOrNull().let { it is IllegalArgumentException && it !is PlainHttpRefused })
     }
 
     @Test
@@ -187,10 +190,28 @@ class CccApiTest {
             "android": true, "error": null, "checked_at": "2026-10-30T12:00:00", "can_apply": false,
             "reason": "A task is running (shop)"}}"""
         val status = api().status()
-        assertEquals(7, status.androidBuild)
+        // "android_build" and "android" are what an older ccc still sends: nothing reads them, nothing breaks on them.
         assertEquals(2, status.update?.behind)
         assertEquals("A task is running (shop)", status.update?.reason)
         assertEquals(false, status.update?.canApply)
+        // An older ccc says nothing of an install.
+        assertNull(status.update?.installing)
+        assertNull(status.update?.installError)
+        assertEquals(status.update, status.shownUpdate)
+
+        answers["status"] = 200 to """{"version": "0.8.1", "language": "en", "daemon_running": true, "conversations": 1,
+            "running": 0, "needs_approval": 0, "update": {"available": true, "version": "0.9.0", "installed": "0.8.1",
+            "can_apply": true, "installing": "0.9.0", "install_error": null}}"""
+        assertEquals("0.9.0", api().status().update?.installing)
+        answers["status"] = 200 to """{"version": "0.9.0", "language": "en", "daemon_running": true, "conversations": 1,
+            "running": 0, "needs_approval": 0, "update": {"available": false, "version": null, "installed": "0.9.0",
+            "installing": null, "install_error": "Installing ccc 0.9.1 failed (exit code 1) — see update.log; ccc was not updated."}}"""
+        val failed = api().status()
+        assertNull(failed.update?.installing)
+        // Nothing on offer any more, yet the banner still has something to tell.
+        assertNull(failed.pendingUpdate)
+        assertEquals("Installing ccc 0.9.1 failed (exit code 1) — see update.log; ccc was not updated.", failed.shownUpdate?.installError)
+        assertNull(failed.copy(update = UpdateInfo()).shownUpdate)
 
         answers["update"] = 200 to """{"ok": true, "message": "Updated to abc1234 — ccc is restarting."}"""
         assertEquals("Updated to abc1234 — ccc is restarting.", api().applyUpdate().message)
