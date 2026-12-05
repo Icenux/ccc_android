@@ -73,19 +73,10 @@ data class Tick(val at: Float, val label: String)
 data class TreeRow(val run: SubagentRun, val prefix: String, val ancestors: List<String>, val hasChildren: Boolean)
 
 object SubagentTimeline {
-    /** The runs in the order of the tree: every run is followed by its own runs. Runs with an unknown parent are roots. */
-    fun treeOrder(runs: List<SubagentRun>): List<SubagentRun> {
-        val known = runs.map { it.id }.toSet()
-        val children = runs.groupBy { if (it.parentId in known) it.parentId else "" }
-        val out = mutableListOf<SubagentRun>()
-        fun walk(parent: String) {
-            for (run in children[parent].orEmpty()) { out += run; walk(run.id) }
-        }
-        walk("")
-        return out
-    }
-
-    /** The rows of the tree in its order, with the lines in front of each (├─, └─, │). */
+    /**
+     * The rows of the tree in its order — every run is followed by its own runs, one with an unknown parent is a
+     * root — with the lines in front of each (├─, └─, │).
+     */
     fun treeRows(runs: List<SubagentRun>): List<TreeRow> {
         val known = runs.map { it.id }.toSet()
         val children = runs.groupBy { if (it.parentId in known) it.parentId else "" }
@@ -133,18 +124,15 @@ object SubagentTimeline {
         return out
     }
 
-    /** The bars of [runs] on one axis from the first start to the last end (a running one reaches the end). */
+    /** The bars of [runs] on their [axis] (a running one reaches the end); a run without a start has none. */
     fun bars(runs: List<SubagentRun>): Map<String, Bar> {
-        val starts = runs.associate { it.id to Elapsed.instant(it.started) }
-        val first = starts.values.filterNotNull().minOrNull() ?: return emptyMap()
-        val ends = runs.associate { run ->
-            run.id to (starts[run.id]?.plusMillis(maxOf(run.durationMs, 1)) ?: first)
-        }
-        val span = (ends.values.max().toEpochMilli() - first.toEpochMilli()).coerceAtLeast(1).toFloat()
+        val axis = axis(runs) ?: return emptyMap()
+        val first = axis.start.toEpochMilli()
+        val span = axis.spanMs.toFloat()
         return runs.mapNotNull { run ->
-            val s = starts[run.id] ?: return@mapNotNull null
-            val from = (s.toEpochMilli() - first.toEpochMilli()) / span
-            val to = (ends.getValue(run.id).toEpochMilli() - first.toEpochMilli()) / span
+            val start = Elapsed.instant(run.started)?.toEpochMilli() ?: return@mapNotNull null
+            val from = (start - first) / span
+            val to = (start + maxOf(run.durationMs, 1) - first) / span
             run.id to Bar(from.coerceIn(0f, 1f), maxOf(to, from + 0.015f).coerceIn(0f, 1f))
         }.toMap()
     }

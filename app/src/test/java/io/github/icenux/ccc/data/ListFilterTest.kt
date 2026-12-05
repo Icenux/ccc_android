@@ -12,29 +12,29 @@ class ListFilterTest {
 
     @Test
     fun `words match name and folder without case or diacritics`() {
-        val filter = ListFilter.parse("PROJEKTY Šop")
+        val filter = ListFilter.of(emptySet(), "PROJEKTY Šop")
         assertTrue(filter.matches(conversation("šop-api")))
         assertFalse(filter.matches(conversation("docs")))
     }
 
     @Test
     fun `markers are any of those states`() {
-        val filter = ListFilter.parse("!? api")
+        val filter = ListFilter.of(setOf('!', '?'), "api")
         assertEquals(setOf('!', '?'), filter.states)
         assertTrue(filter.matches(conversation("api", status = "running")))
         assertTrue(filter.matches(conversation("api", approval = true)))
         assertFalse(filter.matches(conversation("api")))
         assertFalse(filter.matches(conversation("web", status = "running")))
-        assertTrue(ListFilter.parse("x").matches(conversation("a", status = "blocked_error")))
-        assertTrue(ListFilter.parse("*").matches(conversation("a", unseen = true)))
-        assertFalse(ListFilter.parse("").active)
+        assertTrue(ListFilter.of(setOf('x'), "").matches(conversation("a", status = "blocked_error")))
+        assertTrue(ListFilter.of(setOf('*'), "").matches(conversation("a", unseen = true)))
+        assertFalse(ListFilter.of(emptySet(), " ").active)
     }
 
     @Test
     fun `a conversation whose terminal Claude works counts as running, but only when the queue is idle`() {
         val busy = Conversation(1, "api", "/p/api", "idle", "interactive", liveBusy = true)
         assertEquals(ConversationStatus.RUNNING, busy.state)
-        assertTrue(ListFilter.parse("!").matches(busy))
+        assertTrue(ListFilter.of(setOf('!'), "").matches(busy))
         assertEquals(ConversationStatus.BLOCKED_ERROR, busy.copy(status = "blocked_error").state)
         assertEquals(ConversationStatus.IDLE, busy.copy(liveBusy = false).state)
         assertEquals(ConversationStatus.RUNNING, ConversationDetail(1, "api", "/p", "idle", "interactive", liveBusy = true).state)

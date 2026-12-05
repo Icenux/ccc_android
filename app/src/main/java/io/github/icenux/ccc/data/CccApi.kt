@@ -315,7 +315,7 @@ class CccApi(
         "model" to JsonPrimitive(a.model), "prompt" to JsonPrimitive(a.prompt), *more,
     )
 
-    /** A new agent file (admin devices only); never overwrites one. */
+    /** A new agent file; never overwrites one. */
     suspend fun createSubagent(a: Subagent, path: String): Subagent =
         post("agents", subagentFields(a, path, "scope" to JsonPrimitive(a.scope), "name" to JsonPrimitive(a.name)))
 

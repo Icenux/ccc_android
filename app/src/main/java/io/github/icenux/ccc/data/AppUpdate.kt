@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -46,8 +45,6 @@ private data class ReleaseJson(
 @Serializable
 private data class AssetJson(val name: String, @SerialName("browser_download_url") val url: String)
 
-private val json = Json { ignoreUnknownKeys = true }
-
 /**
  * GitHub's answer for releases/latest as an [AppRelease]; null for a release without the app ([asset]) or a tag
  * that isn't a version. `{version}` in [asset] is the tag's version without a "v" ("ccc_{version}.apk").
@@ -60,7 +57,7 @@ fun parseRelease(text: String, asset: String): AppRelease? =
 fun parseAppRelease(text: String): AppRelease? = parseRelease(text) { listOf(apkName(it)) }
 
 private fun parseRelease(text: String, names: (version: String) -> List<String>): AppRelease? {
-    val release = runCatching { json.decodeFromString(ReleaseJson.serializer(), text) }.getOrNull() ?: return null
+    val release = runCatching { CccApi.json.decodeFromString(ReleaseJson.serializer(), text) }.getOrNull() ?: return null
     if (release.draft || release.prerelease || Versions.parse(release.tag) == null) return null
     val version = release.tag.removePrefix("v")
     val apk = names(version).firstNotNullOfOrNull { name -> release.assets.firstOrNull { it.name == name } } ?: return null
@@ -88,7 +85,7 @@ class ReleaseApi(
             .header("Accept", "application/vnd.github+json").build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
-            parseAppRelease(response.body?.string().orEmpty())
+            parseAppRelease(response.body.string())
         }
     }
 
@@ -96,7 +93,7 @@ class ReleaseApi(
     suspend fun download(url: String, target: File, progress: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body ?: throw IOException("empty")
+            val body = response.body
             val total = body.contentLength().coerceAtLeast(1)
             target.parentFile?.mkdirs()
             val part = File(target.path + ".part")
