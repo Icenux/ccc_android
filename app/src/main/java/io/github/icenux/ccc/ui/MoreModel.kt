@@ -472,9 +472,9 @@ class MoreModel(
         say(done)
     }
 
-    fun savePromptPresets(presets: List<PromptPreset>, then: () -> Unit) = go { api ->
-        api.savePromptPresets(presets)
-        then()
+    /** [then] hears whether ccc took the list. */
+    fun savePromptPresets(presets: List<PromptPreset>, then: (Boolean) -> Unit) {
+        scope.launch { then(run { api -> api.savePromptPresets(presets) }) }
     }
 
     fun deleteLaunchPreset(name: String) = go { api ->

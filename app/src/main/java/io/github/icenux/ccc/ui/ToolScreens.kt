@@ -367,7 +367,8 @@ class SettingsActions(
     /** The changed values; the callback says whether ccc took them. */
     val save: (Map<String, JsonElement>, (Boolean) -> Unit) -> Unit,
     val action: (String) -> Unit,
-    val savePresets: (List<PromptPreset>) -> Unit,
+    /** Save the whole list; the callback says whether ccc took it. */
+    val savePresets: (List<PromptPreset>, (Boolean) -> Unit) -> Unit,
     val deleteLaunchPreset: (String) -> Unit,
     val notifications: (Boolean) -> Unit = {},
     val alertKinds: (Set<String>) -> Unit = {},
@@ -585,8 +586,17 @@ private fun SaveButton(onSave: () -> Unit) {
 
 /** The preset prompts (Alt+1 … 9 in ccc): each change is saved at once. */
 @Composable
-private fun PromptPresetsSection(presets: List<PromptPreset>, onSave: (List<PromptPreset>) -> Unit) {
+private fun PromptPresetsSection(saved: List<PromptPreset>, onSave: (List<PromptPreset>, (Boolean) -> Unit) -> Unit) {
     var editing by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    // The list as changed here, ahead of ccc's answer. Every change sends the whole list, so the next one has to start
+    // from this one — started from the list ccc sent before, a second quick tap undid the first (delete A, delete B:
+    // A was back). Refused, it is the saved list again.
+    var presets by remember(saved) { mutableStateOf(saved) }
+    val change = { next: List<PromptPreset>, then: (Boolean) -> Unit ->
+        presets = next
+        onSave(next) { ok -> if (!ok) presets = saved; then(ok) }
+    }
     Section(stringResource(R.string.prompt_presets)) {
         Text(stringResource(R.string.prompt_presets_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
         presets.forEachIndexed { i, preset ->
@@ -596,13 +606,13 @@ private fun PromptPresetsSection(presets: List<PromptPreset>, onSave: (List<Prom
                     Text(preset.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                         color = CccColors.Muted)
                 }
-                IconButton(onClick = { onSave(presets.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
+                IconButton(onClick = { change(presets.toMutableList().apply { add(i - 1, removeAt(i)) }) {} }, enabled = i > 0) {
                     Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.move_up))
                 }
-                IconButton(onClick = { onSave(presets.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < presets.lastIndex) {
+                IconButton(onClick = { change(presets.toMutableList().apply { add(i + 1, removeAt(i)) }) {} }, enabled = i < presets.lastIndex) {
                     Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.move_down))
                 }
-                IconButton(onClick = { onSave(presets.filterIndexed { j, _ -> j != i }) }) {
+                IconButton(onClick = { change(presets.filterIndexed { j, _ -> j != i }) {} }) {
                     Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = CccColors.Error)
                 }
             }
@@ -627,9 +637,13 @@ private fun PromptPresetsSection(presets: List<PromptPreset>, onSave: (List<Prom
             confirmButton = {
                 TextButton(onClick = {
                     val edited = PromptPreset(index + 1, name.trim(), text.trim(), sendNow)
-                    onSave(if (preset == null) presets + edited else presets.mapIndexed { j, p -> if (j == index) edited else p })
-                    editing = null
-                }, enabled = name.isNotBlank() && text.isNotBlank()) { Text(stringResource(R.string.save)) }
+                    saving = true
+                    // The dialog closes once ccc took it: refused, it stays open with what was typed.
+                    change(if (preset == null) presets + edited else presets.mapIndexed { j, p -> if (j == index) edited else p }) { ok ->
+                        saving = false
+                        if (ok) editing = null
+                    }
+                }, enabled = name.isNotBlank() && text.isNotBlank() && !saving) { Text(stringResource(R.string.save)) }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.cancel)) } },
         )

@@ -1344,7 +1344,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Save the preset prompts, then show them in the conversations. */
-    fun savePromptPresets(presets: List<PromptPreset>) = more.savePromptPresets(presets) { viewModelScope.launch { refresh() } }
+    fun savePromptPresets(presets: List<PromptPreset>, then: (Boolean) -> Unit = {}) = more.savePromptPresets(presets) { ok ->
+        if (ok) viewModelScope.launch { refresh() }
+        then(ok)
+    }
 
     fun shared() {
         _share.value = null

@@ -292,14 +292,14 @@ open class ScreenshotsTest {
 
     @Test
     fun cccSettings() = shot("ccc_settings", "80 %") {
-        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, {}, {}), initialTab = 1)
+        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}), initialTab = 1)
     }
 
     @Test
     fun cccSettingsNotifications() = shot("ccc_settings_notifications", "Telegram", act = {
         compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToIndex(2)
     }) {
-        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, {}, {}), initialTab = 2)
+        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}), initialTab = 2)
     }
 
     /** The phone speaks [locale]; the app is set to the other language — the point of the app's own choice. */
@@ -314,7 +314,7 @@ open class ScreenshotsTest {
         shot("ccc_settings_general", label) {
             CompositionLocalProvider(LocalContext provides wrapped, LocalConfiguration provides wrapped.resources.configuration) {
                 CccSettingsScreen(settingsState.copy(groupsChoices = groups), home.promptPresets, SnackbarHostState(),
-                    SettingsActions({}, { _, _ -> }, {}, {}, {}), initialTab = 0, language = appLanguage)
+                    SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}), initialTab = 0, language = appLanguage)
             }
         }
     }
