@@ -97,7 +97,7 @@ fun NotesScreen(state: NotesState, snackbar: SnackbarHostState, actions: NotesAc
     var held by remember { mutableStateOf<Note?>(null) }
     var deleting by remember { mutableStateOf<Note?>(null) }
     Scaffold(
-        topBar = { Bar(stringResource(if (state.archived) R.string.archive_notes else R.string.notes), null, actions.back) },
+        topBar = { HudHeader(stringResource(if (state.archived) R.string.archive_notes else R.string.notes), null, actions.back) },
         floatingActionButton = {
             if (!state.archived) {
                 FloatingActionButton(onClick = { creating = true }, containerColor = CccColors.Waiting, contentColor = Color.Black) {
@@ -239,7 +239,7 @@ private fun NoteEditor(note: Note, archived: Boolean, snackbar: SnackbarHostStat
         onDispose { if (guard?.ask === ask) guard.ask = null }
     }
     Scaffold(
-        topBar = { Bar(noteName(note), null, leave) },
+        topBar = { HudHeader(noteName(note), null, leave) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         // imePadding: the text being written stays above the keyboard; the field or the preview scrolls inside.

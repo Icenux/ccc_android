@@ -121,11 +121,6 @@ private const val AGENT_SELECT = "agent_select"
 private const val AGENT_PREFIX = "agent:"
 
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?) {
-    HudHeader(title, onBack = onBack)
-}
-
-@Composable
 fun ApprovalsScreen(
     permissions: List<Permission>,
     snackbar: SnackbarHostState,
@@ -134,7 +129,7 @@ fun ApprovalsScreen(
     onDecide: (Permission, String, (Boolean) -> Unit) -> Unit,
 ) {
     Scaffold(
-        topBar = { TopBar(stringResource(R.string.approvals), onBack) },
+        topBar = { HudHeader(stringResource(R.string.approvals), null, onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
@@ -814,11 +809,11 @@ fun SetupScreen(
 ) {
     Scaffold(
         topBar = {
-            TopBar(stringResource(when {
+            HudHeader(stringResource(when {
                 adding -> R.string.server_add
                 signedIn -> R.string.connection
                 else -> R.string.setup_title
-            }), onBack)
+            }), onBack = onBack)
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->

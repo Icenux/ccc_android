@@ -107,7 +107,7 @@ fun TerminalScreen(state: TerminalState, name: String, snackbar: SnackbarHostSta
     }
     LaunchedEffect(shown?.screen) { if (follow) vertical.scrollTo(vertical.maxValue) }
     Scaffold(
-        topBar = { Bar(stringResource(R.string.terminal), name, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.terminal), name, actions.back) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column(Modifier.bottomBarInsets().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

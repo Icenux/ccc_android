@@ -49,11 +49,6 @@ import io.github.icenux.ccc.data.Task
 import io.github.icenux.ccc.data.Tasks
 import io.github.icenux.ccc.ui.theme.CccColors
 
-@Composable
-internal fun Bar(title: String, subtitle: String?, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
-    HudHeader(title, subtitle, onBack) { actions() }
-}
-
 /** What the task queue page can do. */
 class TasksActions(
     /** A new task (text, when); the callback says whether ccc took it — the dialog closes only then. */

@@ -149,7 +149,7 @@ fun AgentsScreen(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(firstTab) }
     Scaffold(
-        topBar = { Bar(stringResource(R.string.agents), name, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.agents), name, actions.back) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {

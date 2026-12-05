@@ -85,7 +85,7 @@ fun SubagentsScreen(
     val choices = listOf("" to mine) + folders
     LaunchedEffect(Unit) { if (state.agents == null) actions.folder(state.path.ifEmpty { folders.firstOrNull()?.first.orEmpty() }) }
     Scaffold(
-        topBar = { Bar(stringResource(R.string.subagents), null, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.subagents), null, actions.back) },
         floatingActionButton = {
             FloatingActionButton(onClick = { creating = true }, containerColor = CccColors.Claude, contentColor = Color.Black) {
                 Icon(Icons.Filled.Add, stringResource(R.string.subagent_add))

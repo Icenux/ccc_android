@@ -98,7 +98,7 @@ fun RoutinesScreen(state: Routines?, conversations: List<Conversation>, snackbar
     var editing by remember { mutableStateOf<Routine?>(null) }
     var deleting by remember { mutableStateOf<Routine?>(null) }
     Scaffold(
-        topBar = { Bar(stringResource(R.string.routines), null, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.routines), null, actions.back) },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editing = Routine(0, conversations.firstOrNull()?.id ?: 0, "", "", "", "daily", "09:00") },
@@ -275,7 +275,7 @@ fun AnalyticsScreen(
     onArchive: () -> Unit,
 ) {
     Scaffold(
-        topBar = { Bar(stringResource(R.string.analytics), null, onBack) },
+        topBar = { HudHeader(stringResource(R.string.analytics), null, onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(12.dp),
@@ -397,7 +397,7 @@ fun CccSettingsScreen(
     connection: @Composable () -> Unit = {},
 ) {
     Scaffold(
-        topBar = { Bar(stringResource(R.string.ccc_settings), null, actions.back) },
+        topBar = { HudHeader(stringResource(R.string.ccc_settings), null, actions.back) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (state == null) {
