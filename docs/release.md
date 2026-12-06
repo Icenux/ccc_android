@@ -23,7 +23,7 @@ app's releases, so `tests/fixtures/release-rules.json` stays as it is.
 ## Steps
 
 1. Everything for the release is merged to `main`; tests pass (`./gradlew testDebugUnitTest`).
-2. Tag `X.Y.Z` (no `v`) on `main` — `ccc-android-release.sh X.Y.Z` (in `~/Documents/CC/bin`), or create
+2. Tag `X.Y.Z` (no `v`) on `main` — `ccc-android-release.sh X.Y.Z` (kept outside the repository), or create
    the release with `gh release create X.Y.Z --target <main commit>`.
 3. The `Release` workflow builds and tests the app and keeps the **unsigned** APK as the artifact `apk`.
 4. The maintainer signs on their own computer: `ccc-apk-sign-upload.sh X.Y.Z`. It signs the APK with the
