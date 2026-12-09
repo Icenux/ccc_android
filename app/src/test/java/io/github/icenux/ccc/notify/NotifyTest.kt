@@ -99,6 +99,24 @@ class NotifyTest {
     }
 
     @Test
+    fun `approvals and what needs you ring with ccc's own sound and the old channels without it are gone`() {
+        manager.createNotificationChannel(android.app.NotificationChannel("approvals", "old", NotificationManager.IMPORTANCE_HIGH))
+        WatchService.channels(context)
+
+        val sound = WatchService.soundUri(context)
+        assertTrue(sound.toString().startsWith("android.resource://${context.packageName}/"))
+        for (id in listOf(WatchService.CHANNEL_APPROVALS, WatchService.CHANNEL_NEEDS_YOU)) {
+            val channel = manager.getNotificationChannel(id)
+            assertEquals(sound, channel.sound)
+            assertEquals(android.media.AudioAttributes.USAGE_NOTIFICATION, channel.audioAttributes.usage)
+        }
+        assertNull(manager.getNotificationChannel("approvals"))
+        assertNull(manager.getNotificationChannel("needs_you"))
+        // The lasting "watching" one stays silent.
+        assertNull(manager.getNotificationChannel(WatchService.CHANNEL_WATCH).sound?.takeIf { it == sound })
+    }
+
+    @Test
     fun `a question in a terminal is a notification of the approvals' channel that keeps its text off a locked screen`() {
         val question = Alert.Question(4, "shop-api", TerminalPrompt("Run the tests?",
             listOf(PromptOption(1, "Yes", true), PromptOption(2, "No", false))))

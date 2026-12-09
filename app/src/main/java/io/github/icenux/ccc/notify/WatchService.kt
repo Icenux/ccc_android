@@ -5,9 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -240,8 +243,11 @@ class WatchService : Service() {
 
     companion object {
         const val CHANNEL_WATCH = "watch"
-        const val CHANNEL_APPROVALS = "approvals"
-        const val CHANNEL_NEEDS_YOU = "needs_you"
+        // A channel's sound can't change once it exists: ccc's own sound came with new ids (ccc_TUI#268);
+        // the old ones are removed in [channels].
+        const val CHANNEL_APPROVALS = "approvals_ccc_sound"
+        const val CHANNEL_NEEDS_YOU = "needs_you_ccc_sound"
+        private val OLD_CHANNELS = listOf("approvals", "needs_you")
         const val SETTLE_MS = 4_000L
         const val RECHECK_MS = 60_000L
         /** How long a conversation is quiet before its terminal is read once more (see [LateLook]). */
@@ -328,11 +334,24 @@ class WatchService : Service() {
 
         fun channels(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
+            OLD_CHANNELS.forEach(manager::deleteNotificationChannel)
             manager.createNotificationChannels(listOf(
-                NotificationChannel(CHANNEL_APPROVALS, context.getString(R.string.channel_approvals), NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel(CHANNEL_NEEDS_YOU, context.getString(R.string.channel_needs_you), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_APPROVALS, context.getString(R.string.channel_approvals), NotificationManager.IMPORTANCE_HIGH)
+                    .withCccSound(context),
+                NotificationChannel(CHANNEL_NEEDS_YOU, context.getString(R.string.channel_needs_you), NotificationManager.IMPORTANCE_DEFAULT)
+                    .withCccSound(context),
                 NotificationChannel(CHANNEL_WATCH, context.getString(R.string.channel_watch), NotificationManager.IMPORTANCE_MIN),
             ))
+        }
+
+        /** ccc's own sound (res/raw/ccc_notify.ogg, the same as ccc on the computer); the system settings may change it. */
+        fun soundUri(context: Context): Uri = Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/${R.raw.ccc_notify}")
+
+        private fun NotificationChannel.withCccSound(context: Context) = apply {
+            setSound(soundUri(context), AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build())
         }
 
         /** The app, on a conversation when [conversationId] is given. */
