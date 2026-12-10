@@ -203,6 +203,18 @@ class CccApi(
                 autoContinue?.let { "auto_continue" to JsonPrimitive(it) }).toTypedArray()),
         )
 
+    /** May ccc move the conversation to another account at a usage limit (ccc #416): null = as the settings say. */
+    suspend fun setSwitchAccount(id: Int, value: Boolean?): Tasks =
+        post("conversations/$id/switches", body("switch_account" to (value?.let { JsonPrimitive(it) } ?: JsonNull)))
+
+    /**
+     * Move the conversation to another Claude account with its whole history (ccc #416; "" = the one ccc was
+     * started with). ccc does it once Claude isn't working in it — until then [ConversationDetail.switchTo] says
+     * where it goes; 409 when it can't.
+     */
+    suspend fun moveToAccount(id: Int, account: String): ConversationDetail =
+        post("conversations/$id/account", body("account" to JsonPrimitive(account)))
+
     // --- reviews, goals, workflows, questions ----------------------------------------------
 
     suspend fun reviews(id: Int): Reviews = get("conversations/$id/reviews")

@@ -7,6 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
@@ -40,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.icenux.ccc.R
+import io.github.icenux.ccc.data.Account
+import io.github.icenux.ccc.data.Accounts
 import io.github.icenux.ccc.data.Conversation
 import io.github.icenux.ccc.data.Overview
 import io.github.icenux.ccc.data.Permission
@@ -56,6 +63,8 @@ class DetailActions(
     val tasks: TasksActions,
     /** The page shown now: going back to the overview comes back to it. */
     val pageShown: (Int) -> Unit = {},
+    /** Move it to another Claude account (ccc #416); the callback says whether ccc took it. */
+    val moveToAccount: (String, (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
 )
 
 /** The pages of a conversation's overview, one beside the other (#83, #86): a swipe goes between them. */
@@ -79,6 +88,8 @@ fun ConversationDetailScreen(
     snackbar: SnackbarHostState,
     actions: DetailActions,
     firstPage: Int = PAGE_CONVERSATION,
+    /** The accounts it can move to (ccc #416); null: not loaded or an older ccc — then the choice isn't offered. */
+    accounts: Accounts? = null,
 ) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -119,7 +130,7 @@ fun ConversationDetailScreen(
                 when (page) {
                     PAGE_QUEUE -> QueuePage(tasks, actions.tasks)
                     PAGE_SUBAGENTS -> SubagentsPage(runs, actions.openRun)
-                    else -> OverviewPage(conversation, permissions, overview, subagentRuns, actions)
+                    else -> OverviewPage(conversation, permissions, overview, subagentRuns, actions, accounts)
                 }
             }
         }
@@ -135,6 +146,7 @@ private fun OverviewPage(
     overview: Overview?,
     subagentRuns: io.github.icenux.ccc.data.SubagentRuns?,
     actions: DetailActions,
+    accounts: Accounts?,
 ) {
     val state = conversation.state
     val color = statusColor(state, conversation.needsApproval)
@@ -192,6 +204,9 @@ private fun OverviewPage(
                 )
             }
         }
+        movableTo(accounts, conversation.account).takeIf { it.isNotEmpty() || conversation.switchTo != null }?.let { targets ->
+            item(key = "account") { AccountPanel(conversation, targets, actions.moveToAccount) }
+        }
         permissions.forEach { permission ->
             item(key = "permission:${permission.id}") {
                 ApprovalCard(permission, conversation.name, onDecide = { decision, done -> actions.decide(permission, decision, done) })
@@ -247,5 +262,59 @@ private fun DetailStat(value: String, label: String, modifier: Modifier, color: 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelSmall, color = CccColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The Claude accounts a conversation under [current] can move to: the other Claude Code ones (not command agents). */
+internal fun movableTo(accounts: Accounts?, current: String): List<Account> =
+    accounts?.accounts.orEmpty().filter { it.kind == "claude" && it.name != current }
+
+/** "As ccc was started" for "", else the account's name. */
+@Composable
+private fun accountName(name: String): String = if (name.isEmpty()) stringResource(R.string.account_inherited) else name
+
+/** The account it runs under, where it is about to move, and the choice to move it (ccc #416, A in the TUI). */
+@Composable
+private fun AccountPanel(conversation: Conversation, targets: List<Account>, move: (String, (Boolean) -> Unit) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    HudPanel(brackets = false, accent = CccColors.Line, contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Caption(stringResource(R.string.claude_account))
+                Text(accountName(conversation.account), style = MaterialTheme.typography.titleSmall,
+                    color = conversation.accountArgb?.let(::Color) ?: CccColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                conversation.switchTo?.let { to ->
+                    Text(stringResource(R.string.account_moving_to, accountName(to)), style = MaterialTheme.typography.labelMedium,
+                        color = CccColors.Amber)
+                }
+            }
+            if (targets.isNotEmpty() && conversation.switchTo == null) {
+                androidx.compose.material3.TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.account_move)) }
+            }
+        }
+    }
+    if (choosing) {
+        var sending by remember { mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text(stringResource(R.string.account_move_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.account_move_text), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+                    targets.forEach { account ->
+                        androidx.compose.material3.TextButton(
+                            enabled = !sending,
+                            onClick = { sending = true; move(account.name) { ok -> sending = false; if (ok) choosing = false } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(accountName(account.name), color = account.argb?.let(::Color) ?: CccColors.Text,
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

@@ -583,4 +583,15 @@
     <string name="usage_today">Tokeny dnes</string>
     <string name="usage_unknown">Anthropic limity tohoto účtu nenahlásil.</string>
     <string name="context_unknown">kontext –</string>
+    <string name="switch_account_at_limit">Při limitu přepnout na jiný účet</string>
+    <string name="switch_account_as_settings">Výchozí</string>
+    <string name="switch_account_default_hint">Výchozí: podle Nastavení → Fronty.</string>
+    <string name="switch_account_yes">Ano</string>
+    <string name="switch_account_no">Ne</string>
+    <string name="account_move">Přesunout</string>
+    <string name="account_move_title">Přesunout na jiný účet</string>
+    <string name="account_move_text">Konverzace bude pokračovat pod vybraným účtem i s celou historií. ccc ji přesune, jakmile v ní Claude nepracuje.</string>
+    <string name="account_moving_to">Přesune se na %1$s, až Claude dopracuje</string>
+    <string name="switch_at_limit">Při limitu přesunout konverzace na účet s volnem</string>
+    <string name="switch_at_limit_hint">Každá konverzace to může mít jinak (její stránka Fronta).</string>
 </resources>

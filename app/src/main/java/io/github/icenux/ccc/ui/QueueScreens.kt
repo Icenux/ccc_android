@@ -38,6 +38,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,6 +63,8 @@ class TasksActions(
     val move: (Int, Int) -> Unit,
     val paused: (Boolean) -> Unit,
     val autoContinue: (Boolean) -> Unit,
+    /** May ccc move it to another account at a usage limit: true / false, null = as the settings say (ccc #416). */
+    val switchAccount: (Boolean?) -> Unit = {},
 )
 
 /**
@@ -84,6 +89,7 @@ fun QueuePage(queue: Tasks?, actions: TasksActions, modifier: Modifier = Modifie
                 Column {
                     SwitchRow(stringResource(R.string.task_paused), queue.paused, Modifier.padding(vertical = 4.dp), onChange = actions.paused)
                     SwitchRow(stringResource(R.string.auto_continue), queue.autoContinue, Modifier.padding(vertical = 4.dp), onChange = actions.autoContinue)
+                    SwitchAccountRow(queue.switchAccount, actions.switchAccount)
                 }
             }
             if (queue.tasks.isEmpty()) {
@@ -202,4 +208,25 @@ internal fun TaskDialog(
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** At a usage limit, move to another account: as the settings say / yes / no (ccc #416, as in the TUI's task editor). */
+@Composable
+private fun SwitchAccountRow(value: Boolean?, onChange: (Boolean?) -> Unit) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(stringResource(R.string.switch_account_at_limit), color = CccColors.Text)
+        val choices = listOf(null to R.string.switch_account_as_settings, true to R.string.switch_account_yes, false to R.string.switch_account_no)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            choices.forEachIndexed { index, (choice, label) ->
+                SegmentedButton(
+                    selected = value == choice,
+                    onClick = { if (value != choice) onChange(choice) },
+                    shape = SegmentedButtonDefaults.itemShape(index, choices.size),
+                    icon = {},  // no tick: three labels side by side need the room
+                ) { Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+        Text(stringResource(R.string.switch_account_default_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted,
+            modifier = Modifier.padding(top = 4.dp))
+    }
 }

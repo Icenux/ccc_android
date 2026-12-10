@@ -238,6 +238,29 @@ open class ScreenshotsTest {
         }
     }
 
+    /** Its account and the choice to move it to another one (ccc #416). */
+    @Test
+    fun conversationAccount() = shot("conversation_account", "shop-api") {
+        shell(HomeTab.CONVERSATIONS, Screen.ConversationDetail(1)) {
+            ConversationDetailScreen(home.conversations.first().copy(account = ""), emptyList(), overviewSample, null, tasksState.tasks,
+                null, SnackbarHostState(), detailActions, accounts = accountsSample)
+        }
+    }
+
+    @Test
+    fun conversationAccountMove() = shot("conversation_account_move", "shop-api", dialog = true, act = {
+        compose.onAllNodesWithText(compose.activity.getString(io.github.icenux.ccc.R.string.account_move)).onFirst().performClick()
+    }) {
+        ConversationDetailScreen(home.conversations.first().copy(account = ""), emptyList(), overviewSample, null, tasksState.tasks,
+            null, SnackbarHostState(), detailActions, accounts = accountsSample)
+    }
+
+    @Test
+    fun conversationAccountMoving() = shot("conversation_account_moving", "shop-api") {
+        ConversationDetailScreen(home.conversations.first().copy(account = "", switchTo = "work"), emptyList(), overviewSample, null,
+            tasksState.tasks, null, SnackbarHostState(), detailActions, accounts = accountsSample)
+    }
+
     @Test
     fun reviews() = shot("reviews", "hits()") {
         AgentsScreen(agentsState, "shop-api", 0, SnackbarHostState(), agentsActions)
@@ -669,10 +692,15 @@ open class ScreenshotsTest {
             blockedMinutes = 12.5, reserve = 80,
         )
 
+        val accountsSample = io.github.icenux.ccc.data.Accounts(listOf(
+            io.github.icenux.ccc.data.Account(""),
+            io.github.icenux.ccc.data.Account("work", "work", color = "#5f87ff"),
+            io.github.icenux.ccc.data.Account("local", "local", kind = "command"),
+        ))
         val settingsState = CccSettings(
             language = "auto", languages = listOf(Choice("auto", "Auto (system)"), Choice("en", "English"), Choice("cs", "Čeština")),
             groups = "project", groupsChoices = listOf(Choice("project", "By project, and your own groups"), Choice("own", "Only your own groups")),
-            continueText = "Continue where you stopped.", usageReserve = 80, reserveChoices = listOf(50, 80, 90),
+            continueText = "Continue where you stopped.", usageReserve = 80, reserveChoices = listOf(50, 80, 90), switchAtLimit = true,
             reviewModel = "", reviewModels = listOf(Choice("", "Same as the conversation"), Choice("opus", "Opus")),
             sendChoices = listOf(Choice("", "Only save to the folder")), telegram = TelegramState(true, "123456789", true),
             launchPresets = listOf("Quick fix", "Review"),

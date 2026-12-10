@@ -124,6 +124,7 @@ private fun App(model: AppViewModel) {
     val search by model.search.collectAsStateWithLifecycle()
     val share by model.share.collectAsStateWithLifecycle()
     val tasks by model.tasks.collectAsStateWithLifecycle()
+    val accounts by model.accounts.collectAsStateWithLifecycle()
     val agents by model.more.agents.collectAsStateWithLifecycle()
     val routines by model.more.routines.collectAsStateWithLifecycle()
     val subagents by model.more.subagents.collectAsStateWithLifecycle()
@@ -545,9 +546,12 @@ private fun App(model: AppViewModel) {
                     move = model::moveTask,
                     paused = model::setPaused,
                     autoContinue = model::setAutoContinue,
+                    switchAccount = model::setSwitchAccount,
                 ),
                 pageShown = model::detailPage,
+                moveToAccount = model::moveToAccount,
             ),
+            accounts = accounts,
         )
         is Screen.SubagentRunDetail -> SubagentRunScreen(
             conversationName = (home.conversations + home.archived).firstOrNull { it.id == screen.id }?.name.orEmpty(),
