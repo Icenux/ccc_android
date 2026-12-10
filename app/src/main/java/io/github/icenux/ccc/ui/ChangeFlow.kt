@@ -46,6 +46,7 @@ internal fun mergeChanges(first: Change, second: Change): Change {
         conversations = (first.conversations + second.conversations).distinct().filterNot { it in removed },
         removed = removed,
         update = first.update || second.update,
+        pipelines = first.pipelines || second.pipelines,
     )
 }
 

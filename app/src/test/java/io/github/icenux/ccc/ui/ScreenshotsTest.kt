@@ -8,6 +8,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import io.github.icenux.ccc.data.Language
+import io.github.icenux.ccc.data.Pipeline
+import io.github.icenux.ccc.data.PipelineInput
+import io.github.icenux.ccc.data.PipelineNode
+import io.github.icenux.ccc.data.PipelineRun
 import io.github.icenux.ccc.data.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -274,6 +278,40 @@ open class ScreenshotsTest {
     @Test
     fun routines() = shot("routines", "Nightly") {
         RoutinesScreen(routinesState, home.conversations, SnackbarHostState(), RoutinesActions({}, { _, _ -> }, {}, { _, _ -> }, {}))
+    }
+
+    @Test
+    fun pipelines() = shot("pipelines", "Morning digest") {
+        PipelinesScreen(pipelinesState, SnackbarHostState(), PipelinesActions({}))
+    }
+
+    @Test
+    fun pipeline() = shot("pipeline", "Morning digest") {
+        PipelineScreen(pipelinesState, "digest", SnackbarHostState(), PipelinesActions({}))
+    }
+
+    /** A dialog with a text field never gets "idle" in Robolectric (the cursor keeps blinking): the clock is stepped by hand. */
+    @Test
+    fun pipeline_run_inputs() {
+        compose.setContent { CccTheme { PipelineScreen(pipelinesState, "digest", SnackbarHostState(), PipelinesActions({})) } }
+        compose.onAllNodesWithText("Morning digest", substring = true, useUnmergedTree = true).onFirst().assertExists()
+        compose.mainClock.autoAdvance = false
+        compose.onAllNodesWithText(compose.activity.getString(io.github.icenux.ccc.R.string.pipeline_run)).onFirst().performClick()
+        repeat(30) {
+            compose.mainClock.advanceTimeByFrame()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        saveWithDialog("pipeline_run_inputs")
+    }
+
+    @Test
+    fun pipeline_run() = shot("pipeline_run", "#12") {
+        PipelineRunScreen(pipelinesState, 12, SnackbarHostState(), PipelinesActions({}))
+    }
+
+    @Test
+    fun pipeline_run_off() = shot("pipeline_run_off", "skip-permissions") {
+        PipelineScreen(pipelinesState.copy(list = pipelinesState.list!!.map { it.copy(canRun = false) }), "digest", SnackbarHostState(), PipelinesActions({}))
     }
 
     @Test
@@ -580,6 +618,33 @@ open class ScreenshotsTest {
     }
 
     private companion object {
+        val digestRun = PipelineRun(12, "digest", "Morning digest", "running", "running", trigger = "manually",
+            startedAt = "2026-12-10T07:30:00", waitingNode = "ask", input = mapOf("repo" to "nekdo/proj"),
+            nodes = listOf(
+                PipelineNode("issues", "http", "HTTP", "Open issues", "done", "done",
+                    output = "[{\"number\": 41, \"title\": \"Rate limit on admin endpoints\"},\n {\"number\": 44, \"title\": \"Flaky test_limits\"}]", attempt = 1),
+                PipelineNode("sum", "ai", "AI", "Summary", "done", "done",
+                    output = "Two open issues: the admin endpoints need a rate limit, and test_limits fails now and then.\nSuggest: fix #44 first.", attempt = 1),
+                PipelineNode("ask", "approval", "approval", "Send it?", "waiting", "waits for you"),
+                PipelineNode("tell", "notify", "notify", "Tell me", "pending", "waits to run"),
+            ))
+        val pipelinesState = PipelinesState(
+            list = listOf(
+                Pipeline("digest", "Morning digest", "Sums up the open issues each morning and asks before it sends them.",
+                    "issues (HTTP) → sum (AI) → ask (approval) → tell (notify)", listOf("daily 07:30", "manually"),
+                    nextRunAt = "2026-12-11T07:30:00", inputs = listOf(PipelineInput("repo", "nekdo/proj", "The repository to read")),
+                    lastRun = digestRun.copy(nodes = emptyList(), input = emptyMap()), canRun = true),
+                Pipeline("release-check", "Release check", steps = "tests (shell) → changelog (AI) → review (approval)",
+                    triggers = listOf("manually"), enabled = false,
+                    lastRun = PipelineRun(9, "release-check", status = "failed", statusLabel = "failed", startedAt = "2026-12-09T18:02:00")),
+            ),
+            name = "digest",
+            runs = listOf(digestRun.copy(nodes = emptyList(), input = emptyMap()),
+                PipelineRun(11, "digest", status = "succeeded", statusLabel = "succeeded", trigger = "daily 07:30", startedAt = "2026-12-09T07:30:00"),
+                PipelineRun(10, "digest", status = "failed", statusLabel = "failed", trigger = "daily 07:30", error = "HTTP 503 from the issues API",
+                    startedAt = "2026-12-08T07:30:00")),
+            run = digestRun,
+        )
         val listActions = ConversationsActions({}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
         val conversationActions = ConversationActions(
             {}, { _, _ -> }, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},

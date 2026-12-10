@@ -167,6 +167,45 @@ class CccApiTest {
     }
 
     @Test
+    fun `reads the workflows and their runs`() = runBlocking {
+        answers["pipelines"] = 200 to """[{"name": "digest", "title": "Morning digest", "steps": "ask (approval) → say (notify)",
+            "triggers": ["manually"], "enabled": true, "inputs": [{"name": "topic", "default": "ccc", "description": ""}],
+            "last_run": {"id": 3, "pipeline": "digest", "status": "running", "status_label": "running", "waiting_node": "ask"},
+            "can_run": true}]"""
+        answers["pipelines/digest/runs"] = 200 to """[{"id": 3, "pipeline": "digest", "status": "running"}]"""
+        answers["pipeline-runs/3"] = 200 to """{"id": 3, "pipeline": "digest", "status": "running", "input": {"topic": "ccc"},
+            "waiting_node": "ask", "nodes": [{"id": "ask", "type": "approval", "status": "waiting", "status_label": "waits for you"},
+            {"id": "say", "type": "notify"}]}"""
+
+        val digest = api().pipelines().single()
+        val runs = api().pipelineRuns("digest", limit = 5)
+        val run = api().pipelineRun(3)
+
+        assertEquals(listOf(PipelineInput("topic", "ccc")), digest.inputs)
+        assertEquals("ask", digest.lastRun?.waitingNode)
+        assertTrue(digest.canRun)
+        assertEquals("/api/v1/pipelines/digest/runs?limit=5", seen[1].uri)
+        assertEquals(3, runs.single().id)
+        assertEquals(mapOf("topic" to "ccc"), run.input)
+        assertEquals(listOf("waiting", "pending"), run.nodes.map { it.status })
+    }
+
+    @Test
+    fun `starts, answers and stops a workflow run`() = runBlocking {
+        answers["pipelines/digest/run"] = 201 to """{"id": 4, "pipeline": "digest", "status": "queued"}"""
+        answers["pipeline-runs/4/answer"] = 200 to """{"id": 4, "status": "running"}"""
+        answers["pipeline-runs/4/stop"] = 200 to """{"id": 4, "status": "stopped", "finished": true}"""
+
+        assertEquals(4, api().runPipeline("digest", mapOf("topic" to "x")).id)
+        api().answerPipelineRun(4, approve = false, note = "not now")
+        assertTrue(api().stopPipelineRun(4).finished)
+
+        assertEquals(listOf("/api/v1/pipelines/digest/run", "/api/v1/pipeline-runs/4/answer", "/api/v1/pipeline-runs/4/stop"),
+            seen.map { it.uri })
+        assertEquals(listOf("""{"inputs":{"topic":"x"}}""", """{"approve":false,"note":"not now"}""", "{}"), seen.map { it.body })
+    }
+
+    @Test
     fun `reads the account and its colour, none from an older ccc`() = runBlocking {
         answers["conversations"] = 200 to """[{"id": 1, "name": "shop", "path": "/p", "status": "idle",
             "delivery_mode": "interactive", "model": "Opus 4.7", "account": "work", "account_color": "#5f87ff"},

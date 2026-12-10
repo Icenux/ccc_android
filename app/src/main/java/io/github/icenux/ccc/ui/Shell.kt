@@ -89,7 +89,8 @@ fun destOf(screen: Screen, tab: HomeTab): Dest = when (screen) {
 fun hasBottomBar(screen: Screen): Boolean = when (screen) {
     Screen.Conversations, is Screen.ConversationDetail, is Screen.Agents,
     is Screen.SubagentRunDetail,
-    Screen.Routines, Screen.Subagents, Screen.Notes, Screen.NotesArchive, Screen.Analytics, Screen.CccSettings, Screen.Approvals -> true
+    Screen.Routines, Screen.Subagents, Screen.Notes, Screen.NotesArchive, Screen.Analytics, Screen.CccSettings, Screen.Approvals,
+    Screen.Pipelines, is Screen.Pipeline, is Screen.PipelineRun -> true
     else -> false
 }
 
@@ -315,6 +316,8 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
         },
         MenuEntry(HudIcons.Helper, stringResource(R.string.subagents), CccColors.Claude, screen == Screen.Subagents) { it.screen(Screen.Subagents) },
         MenuEntry(HudIcons.Notes, stringResource(R.string.notes), CccColors.Waiting, screen == Screen.Notes) { it.screen(Screen.Notes) },
+        MenuEntry(HudIcons.Bolt, stringResource(R.string.pipelines), CccColors.Cyan,
+            screen == Screen.Pipelines || screen is Screen.Pipeline || screen is Screen.PipelineRun) { it.screen(Screen.Pipelines) },
         MenuEntry(HudIcons.Live, stringResource(R.string.live_sessions), pink, onMain && home.tab == HomeTab.SESSIONS,
             state.liveSessions?.takeIf { it > 0 }?.toString()) { it.tab(HomeTab.SESSIONS) },
     )

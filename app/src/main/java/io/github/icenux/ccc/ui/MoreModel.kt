@@ -9,6 +9,8 @@ import io.github.icenux.ccc.data.LiveSession
 import io.github.icenux.ccc.data.Note
 import io.github.icenux.ccc.data.PromptPreset
 import io.github.icenux.ccc.data.Reviews
+import io.github.icenux.ccc.data.Pipeline
+import io.github.icenux.ccc.data.PipelineRun
 import io.github.icenux.ccc.data.Routine
 import io.github.icenux.ccc.data.Routines
 import io.github.icenux.ccc.data.Subagent
@@ -63,6 +65,14 @@ data class NotesState(
  * sessions, analytics, ccc's settings), owned by [AppViewModel]: [run]
  * calls the API with its error handling, [say] shows a message.
  */
+/** The workflows (Icenux/ccc_TUI#435): the list, the one open ([name]) with its [runs], and the run open. */
+data class PipelinesState(
+    val list: List<Pipeline>? = null,
+    val name: String? = null,
+    val runs: List<PipelineRun>? = null,
+    val run: PipelineRun? = null,
+)
+
 class MoreModel(
     private val scope: CoroutineScope,
     private val run: suspend (suspend (CccApi) -> Unit) -> Boolean,
@@ -73,6 +83,9 @@ class MoreModel(
 
     private val _routines = MutableStateFlow<Routines?>(null)
     val routines: StateFlow<Routines?> = _routines.asStateFlow()
+
+    private val _pipelines = MutableStateFlow(PipelinesState())
+    val pipelines: StateFlow<PipelinesState> = _pipelines.asStateFlow()
 
     private val _subagents = MutableStateFlow(SubagentsState())
     val subagents: StateFlow<SubagentsState> = _subagents.asStateFlow()
@@ -172,6 +185,54 @@ class MoreModel(
     fun runRoutine(id: Int) = go { api ->
         say(api.runRoutine(id).label)
         _routines.value = api.routines()
+    }
+
+    // --- workflows: ccc's automations (Icenux/ccc_TUI#435) ------------------------------------------
+
+    fun loadPipelines() = go { api -> val list = api.pipelines(); _pipelines.update { it.copy(list = list) } }
+
+    /** One workflow and its runs. */
+    fun openPipeline(name: String) {
+        _pipelines.update { it.copy(name = name, runs = if (it.name == name) it.runs else null) }
+        if (_pipelines.value.list == null) loadPipelines()
+        go { api ->
+            val runs = api.pipelineRuns(name)
+            _pipelines.update { if (it.name == name) it.copy(runs = runs) else it }
+        }
+    }
+
+    fun openPipelineRun(id: Int) {
+        _pipelines.update { it.copy(run = it.run?.takeIf { run -> run.id == id }) }
+        go { api -> show(api.pipelineRun(id)) }
+    }
+
+    /** Start [name] with [inputs]; [then] gets the new run's id (null: ccc refused, the form stays). */
+    fun runPipeline(name: String, inputs: Map<String, String>, then: (Int?) -> Unit = {}) {
+        scope.launch {
+            var started: PipelineRun? = null
+            run { api -> started = api.runPipeline(name, inputs); show(started!!) }
+            then(started?.id)
+            if (started != null) openPipeline(name)
+        }
+    }
+
+    fun stopPipelineRun(id: Int) = go { api -> show(api.stopPipelineRun(id)) }
+
+    /** [then] hears whether ccc took the answer (the note stays in the dialog when it did not). */
+    fun answerPipelineRun(id: Int, approve: Boolean, note: String, then: (Boolean) -> Unit = {}) {
+        scope.launch { then(run { api -> show(api.answerPipelineRun(id, approve, note)) }) }
+    }
+
+    /** A workflow or a run changed on the computer: what is open is read again. */
+    fun pipelinesChanged() {
+        val state = _pipelines.value
+        if (state.list != null) loadPipelines()
+        state.name?.let { name -> go { api -> val runs = api.pipelineRuns(name); _pipelines.update { if (it.name == name) it.copy(runs = runs) else it } } }
+        state.run?.let { open -> go { api -> show(api.pipelineRun(open.id)) } }
+    }
+
+    private fun show(run: PipelineRun) = _pipelines.update { state ->
+        state.copy(run = run, runs = state.runs?.map { if (it.id == run.id) run.copy(nodes = emptyList(), input = emptyMap()) else it })
     }
 
     // --- notes (ccc's Markdown files, ccc #223) ----------------------------------------------------

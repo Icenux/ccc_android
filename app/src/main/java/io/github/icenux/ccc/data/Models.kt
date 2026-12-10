@@ -502,6 +502,8 @@ data class Change(
     val removed: List<Int> = emptyList(),
     /** A new ccc version was found (or taken). */
     val update: Boolean = false,
+    /** A workflow or one of its runs changed (Icenux/ccc_TUI#435). */
+    val pipelines: Boolean = false,
 )
 
 /** What the events stream says. */

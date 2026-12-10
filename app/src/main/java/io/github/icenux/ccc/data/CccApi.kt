@@ -252,6 +252,28 @@ class CccApi(
 
     suspend fun routines(): Routines = get("routines")
 
+    // --- workflows: ccc's automations (Icenux/ccc_TUI#435; older ccc: 404) -------------------------
+
+    suspend fun pipelines(): List<Pipeline> = get("pipelines")
+
+    /** Its runs, the newest first. */
+    suspend fun pipelineRuns(name: String, limit: Int = 20): List<PipelineRun> =
+        get("pipelines/$name/runs", mapOf("limit" to limit.toString()))
+
+    /** One run with its nodes. */
+    suspend fun pipelineRun(id: Int): PipelineRun = get("pipeline-runs/$id")
+
+    /** Start it; inputs left out take their defaults. 403 unless ccc lets the app ([Pipeline.canRun]). */
+    suspend fun runPipeline(name: String, inputs: Map<String, String> = emptyMap()): PipelineRun =
+        post("pipelines/$name/run", body("inputs" to JsonObject(inputs.mapValues { JsonPrimitive(it.value) })))
+
+    /** 409 when it has ended. */
+    suspend fun stopPipelineRun(id: Int): PipelineRun = post("pipeline-runs/$id/stop", "{}")
+
+    /** Approve or reject the step it waits at; 409 when none waits (answered elsewhere meanwhile). */
+    suspend fun answerPipelineRun(id: Int, approve: Boolean, note: String = ""): PipelineRun =
+        post("pipeline-runs/$id/answer", body("approve" to JsonPrimitive(approve), "note" to JsonPrimitive(note)))
+
     private fun routineBody(r: Routine): String = body(
         "conversation_id" to JsonPrimitive(r.conversationId), "name" to JsonPrimitive(r.name),
         "prompt" to JsonPrimitive(r.prompt), "kind" to JsonPrimitive(r.kind), "value" to JsonPrimitive(r.value),
