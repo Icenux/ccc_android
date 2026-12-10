@@ -120,6 +120,53 @@ class CccApiTest {
     }
 
     @Test
+    fun `moves a conversation to another account and says where it goes (ccc #416)`() = runBlocking {
+        answers["conversations/7/account"] = 200 to """{"id": 7, "name": "shop", "path": "/p", "status": "running",
+            "delivery_mode": "interactive", "account": "", "switch_to": "work"}"""
+
+        val moved = api().moveToAccount(7, "work")
+
+        assertEquals("POST", seen.last().method)
+        assertEquals("/api/v1/conversations/7/account", seen.last().uri)
+        assertEquals("""{"account":"work"}""", seen.last().body)
+        assertEquals("work", moved.switchTo)
+    }
+
+    @Test
+    fun `reads the account switch of a conversation, none from an older ccc`() = runBlocking {
+        answers["conversations"] = 200 to """[{"id": 1, "name": "shop", "path": "/p", "status": "idle",
+            "delivery_mode": "interactive", "switch_to": "work", "switch_account": false},
+            {"id": 2, "name": "docs", "path": "/d", "status": "idle", "delivery_mode": "interactive"}]"""
+
+        val (shop, docs) = api().conversations()
+
+        assertEquals("work", shop.switchTo)
+        assertEquals(false, shop.switchAccount)
+        assertNull(docs.switchTo)
+        assertNull(docs.switchAccount)
+    }
+
+    @Test
+    fun `sets the switch at a limit of one queue, null as Settings say`() = runBlocking {
+        answers["conversations/7/switches"] = 200 to """{"paused": false, "auto_continue": true, "switch_account": true, "tasks": []}"""
+
+        val shown = api().setSwitchAccount(7, true)
+        api().setSwitchAccount(7, null)
+
+        assertEquals(true, shown.switchAccount)
+        assertEquals(listOf("""{"switch_account":true}""", """{"switch_account":null}"""), seen.map { it.body })
+        assertNull(Tasks().switchAccount)
+    }
+
+    @Test
+    fun `reads switching at a limit from the settings, none from an older ccc`() = runBlocking {
+        answers["settings"] = 200 to """{"language": "auto", "groups": "project", "switch_at_limit": true}"""
+        assertEquals(true, api().settings().switchAtLimit)
+        answers["settings"] = 200 to """{"language": "auto", "groups": "project"}"""
+        assertNull(api().settings().switchAtLimit)
+    }
+
+    @Test
     fun `reads the account and its colour, none from an older ccc`() = runBlocking {
         answers["conversations"] = 200 to """[{"id": 1, "name": "shop", "path": "/p", "status": "idle",
             "delivery_mode": "interactive", "model": "Opus 4.7", "account": "work", "account_color": "#5f87ff"},

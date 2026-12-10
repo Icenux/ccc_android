@@ -301,6 +301,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _tasks = MutableStateFlow<TasksState?>(null)
     val tasks: StateFlow<TasksState?> = _tasks.asStateFlow()
 
+    /** The Claude accounts an open conversation can move to (ccc #416); null: not loaded, or an older ccc. */
+    private val _accounts = MutableStateFlow<io.github.icenux.ccc.data.Accounts?>(null)
+    val accounts: StateFlow<io.github.icenux.ccc.data.Accounts?> = _accounts.asStateFlow()
+
     private val _overview = MutableStateFlow<OverviewState?>(null)
     val overview: StateFlow<OverviewState?> = _overview.asStateFlow()
 
@@ -615,6 +619,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _tasks.value = TasksState(id)
         action { reloadOverview(id) }
         action { reloadTasks(id) }
+        action { client -> _accounts.value = optional { client.accounts() } }
         openSubagents(id, "")
     }
 
@@ -1483,6 +1488,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setPaused(value: Boolean) = taskAction { client, id -> client.switches(id, paused = value) }
 
     fun setAutoContinue(value: Boolean) = taskAction { client, id -> client.switches(id, autoContinue = value) }
+
+    /** May ccc move the conversation to another account at a usage limit: null = as the settings say (ccc #416). */
+    fun setSwitchAccount(value: Boolean?) = taskAction { client, id -> client.setSwitchAccount(id, value) }
+
+    /** Move the open conversation to [account] with its whole history (ccc #416); [then] says whether ccc took it. */
+    fun moveToAccount(account: String, then: (Boolean) -> Unit = {}) {
+        val id = _tasks.value?.id ?: return then(false)
+        val client = api ?: return then(false)
+        viewModelScope.launch {
+            val ok = guard { client.moveToAccount(id, account) }
+            then(ok)
+            refresh()
+        }
+    }
 
     // --- search ------------------------------------------------------------------------------------
 

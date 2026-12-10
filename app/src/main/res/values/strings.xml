@@ -585,4 +585,15 @@
     <string name="usage_today">Tokens today</string>
     <string name="usage_unknown">Anthropic didn\'t report the limits of this account.</string>
     <string name="context_unknown">context –</string>
+    <string name="switch_account_at_limit">At a usage limit, move to another account</string>
+    <string name="switch_account_as_settings">Default</string>
+    <string name="switch_account_default_hint">Default: as in Settings → Queues.</string>
+    <string name="switch_account_yes">Yes</string>
+    <string name="switch_account_no">No</string>
+    <string name="account_move">Move</string>
+    <string name="account_move_title">Move to another account</string>
+    <string name="account_move_text">The conversation goes on under the account you pick, with its whole history. ccc moves it as soon as Claude isn\'t working in it.</string>
+    <string name="account_moving_to">Moves to %1$s once Claude is done</string>
+    <string name="switch_at_limit">At a usage limit, move conversations to an account with room left</string>
+    <string name="switch_at_limit_hint">Each conversation can say otherwise for itself (its Queue page).</string>
 </resources>

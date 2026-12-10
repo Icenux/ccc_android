@@ -413,6 +413,7 @@ fun CccSettingsScreen(
         var groups by rememberSaveable(state.groups) { mutableStateOf(state.groups) }
         var continueText by rememberSaveable(state.continueText) { mutableStateOf(state.continueText) }
         var reserve by rememberSaveable(state.usageReserve) { mutableStateOf(state.usageReserve?.toString() ?: "") }
+        var switchAtLimit by rememberSaveable(state.switchAtLimit) { mutableStateOf(state.switchAtLimit == true) }
         var reviewModel by rememberSaveable(state.reviewModel) { mutableStateOf(state.reviewModel) }
         var exportFolder by rememberSaveable(state.exportFolder) { mutableStateOf(state.exportFolder) }
         var exportSend by rememberSaveable(state.exportSend) { mutableStateOf(state.exportSend) }
@@ -431,6 +432,8 @@ fun CccSettingsScreen(
                 put("groups", JsonPrimitive(groups))
                 put("continue_text", JsonPrimitive(continueText))
                 put("usage_reserve", reserve.toIntOrNull()?.let { JsonPrimitive(it) } ?: JsonNull)
+                // An older ccc doesn't have it (null): nothing is sent, as nothing is shown.
+                if (state.switchAtLimit != null) put("switch_at_limit", JsonPrimitive(switchAtLimit))
                 put("review_model", JsonPrimitive(reviewModel))
                 put("export_folder", JsonPrimitive(exportFolder))
                 put("export_send", JsonPrimitive(exportSend))
@@ -487,6 +490,10 @@ fun CccSettingsScreen(
                     OutlinedTextField(continueText, { continueText = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.continue_text)) })
                     Picker(stringResource(R.string.usage_reserve), reserve, listOf("" to off) + state.reserveChoices.map { "$it" to "$it %" }) { reserve = it }
                     Picker(stringResource(R.string.review_model), reviewModel, state.reviewModels.map { it.value to it.label }) { reviewModel = it }
+                    if (state.switchAtLimit != null) {
+                        SettingsSwitch(stringResource(R.string.switch_at_limit), switchAtLimit) { switchAtLimit = it }
+                        Text(stringResource(R.string.switch_at_limit_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+                    }
                 }
             }
             if (tab == 2) item {

@@ -239,6 +239,8 @@ data class CccSettings(
     @SerialName("notify_telegram") val notifyTelegram: Map<String, Boolean> = emptyMap(),
     @SerialName("notify_discord") val notifyDiscord: Map<String, Boolean> = emptyMap(),
     @SerialName("launch_presets") val launchPresets: List<String> = emptyList(),
+    /** May ccc move conversations to another account at a usage limit (ccc #416; older ccc: null, not shown). */
+    @SerialName("switch_at_limit") val switchAtLimit: Boolean? = null,
 )
 
 // --- Claude Code subagents (src/ccc/api_subagents.py): the files in .claude/agents ----------------------------

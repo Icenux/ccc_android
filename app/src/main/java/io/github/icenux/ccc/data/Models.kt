@@ -138,6 +138,10 @@ data class Conversation(
     override val model: String? = null,
     override val account: String = "",
     @SerialName("account_color") override val accountColor: String? = null,
+    /** The account it is about to move to once Claude is done (ccc #416; none asked for / older ccc: null). */
+    @SerialName("switch_to") val switchTo: String? = null,
+    /** May ccc move it to another account at a usage limit: true / false, null = as the settings say. */
+    @SerialName("switch_account") val switchAccount: Boolean? = null,
 ) : ConversationFields
 
 /** "#rrggbb" → opaque ARGB; null for anything else. */
@@ -257,6 +261,8 @@ data class ConversationDetail(
     override val account: String? = null,
     @SerialName("account_color") override val accountColor: String? = null,
     @SerialName("tokens_today") override val tokensToday: Long = 0,
+    /** As [Conversation.switchTo]. */
+    @SerialName("switch_to") val switchTo: String? = null,
 ) : ConversationFields
 
 /** One transcript event: kind is "human", "assistant_text", "tool_call" or "tool_result". */
@@ -480,11 +486,13 @@ data class Task(
     @SerialName("by_routine") val byRoutine: Boolean = false,
 )
 
-/** A conversation's task queue and its two switches. */
+/** A conversation's task queue and its switches. */
 @Serializable
 data class Tasks(
     val paused: Boolean = false,
     @SerialName("auto_continue") val autoContinue: Boolean = true,
+    /** May ccc move it to another account at a usage limit (ccc #416): true / false, null = as the settings say. */
+    @SerialName("switch_account") val switchAccount: Boolean? = null,
     val tasks: List<Task> = emptyList(),
 )
 
