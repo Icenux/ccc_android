@@ -523,6 +523,17 @@ open class ScreenshotsTest {
         }
     }
 
+    @Test
+    fun menu_restricted() = shot("menu_restricted", "Dashboard", act = {
+        val more = compose.activity.getString(io.github.icenux.ccc.R.string.more)
+        compose.onAllNodesWithText(more).onFirst().performClick()
+    }) {
+        val restricted = home.copy(tab = HomeTab.DASHBOARD, me = io.github.icenux.ccc.data.Me(admin = false, canCreate = false))
+        AppShell(ShellState(Screen.Conversations, restricted, "computer.tailnet.ts.net", 1), ShellActions({}, {})) {
+            ConversationsScreen(restricted, ListDetail.DEFAULT, null, SnackbarHostState(), listActions)
+        }
+    }
+
     private val servers = listOf(
         io.github.icenux.ccc.data.SavedServer("computer.tailnet.ts.net", "t1"),
         io.github.icenux.ccc.data.SavedServer("https://workstation.tailnet.ts.net:8443", "t2"),

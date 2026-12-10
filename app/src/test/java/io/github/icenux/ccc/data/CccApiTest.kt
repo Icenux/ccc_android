@@ -167,6 +167,16 @@ class CccApiTest {
     }
 
     @Test
+    fun `reads what this device may, the admin from an older ccc (ccc #364)`() = runBlocking {
+        answers["me"] = 200 to """{"device": {"id": 3, "name": "Helper"}, "admin": false, "folders": ["/p"],
+            "conversations": [7], "accounts": [""], "can_create": false}"""
+        val me = api().me()
+        assertEquals(Me(MeDevice(3, "Helper"), admin = false, folders = listOf("/p"), conversations = listOf(7),
+            accounts = listOf(""), canCreate = false), me)
+        assertTrue(Me().admin && Me().canCreate)
+    }
+
+    @Test
     fun `reads the workflows and their runs`() = runBlocking {
         answers["pipelines"] = 200 to """[{"name": "digest", "title": "Morning digest", "steps": "ask (approval) → say (notify)",
             "triggers": ["manually"], "enabled": true, "inputs": [{"name": "topic", "default": "ccc", "description": ""}],

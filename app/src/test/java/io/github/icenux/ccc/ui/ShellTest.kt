@@ -39,6 +39,32 @@ class ShellTest {
     }
 
     @Test
+    fun `a restricted device has no Analytics to swipe to (Icenux ccc_TUI 364)`() {
+        assertNull(swipeTarget(Dest.CHATS, -100f, 64f, admin = false))
+        assertEquals(Dest.DASHBOARD, swipeTarget(Dest.CHATS, 100f, 64f, admin = false))
+    }
+
+    @Test
+    fun `a restricted device's menu and bar have none of ccc's own places (Icenux ccc_TUI 364)`() {
+        val me = io.github.icenux.ccc.data.Me(admin = false, canCreate = false)
+        compose.setContent {
+            AppShell(
+                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD, me = me), "computer", null),
+                ShellActions(tab = {}, screen = {}),
+            ) { Box(Modifier.fillMaxSize()) }
+        }
+        val app = compose.activity
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.analytics)).assertDoesNotExist()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.more)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.approvals)).assertExists()
+        for (place in listOf(io.github.icenux.ccc.R.string.notes, io.github.icenux.ccc.R.string.subagents,
+            io.github.icenux.ccc.R.string.pipelines, io.github.icenux.ccc.R.string.live_sessions, io.github.icenux.ccc.R.string.ccc_settings)) {
+            compose.onNodeWithText(app.getString(place)).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun `no swipe pulls the menu out (#82), a short one does nothing`() {
         assertNull(swipeTarget(Dest.DASHBOARD, 100f, 64f))
         assertNull(swipeTarget(Dest.CHATS, 30f, 64f))

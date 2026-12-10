@@ -65,6 +65,9 @@ class CccApi(
 
     suspend fun status(): Status = get("status")
 
+    /** What this device may (Icenux/ccc_TUI#364); an older ccc answers 404: every device is the admin there. */
+    suspend fun me(): Me = get("me")
+
     /** Trade the one-time [code] of a QR code for a token of this phone's own (the one call that needs no token). */
     suspend fun pair(code: String, name: String): PairResult = call(
         Request.Builder().url(base.newBuilder().addPathSegments("pair").build())

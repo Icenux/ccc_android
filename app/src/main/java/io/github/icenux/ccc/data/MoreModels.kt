@@ -308,3 +308,24 @@ data class SubagentPrompt(val prompt: String, val by: String = "")
 
 @Serializable
 data class SubagentRemoved(val removed: String)
+
+
+/** The device asking (GET /me, Icenux/ccc_TUI#364). */
+@Serializable
+data class MeDevice(val id: Int, val name: String = "")
+
+/**
+ * What this device may (GET /me, Icenux/ccc_TUI#364): the admin everything; a restricted device sees only the
+ * conversations in its [folders] and those given to it, uses only its [accounts], starts conversations only with
+ * [canCreate], and reaches none of ccc's own things (settings, workflows, routines, notes, analytics, live sessions,
+ * agents). An older ccc has no /me: every device is the admin there.
+ */
+@Serializable
+data class Me(
+    val device: MeDevice? = null,
+    val admin: Boolean = true,
+    val folders: List<String> = emptyList(),
+    val conversations: List<Int> = emptyList(),
+    val accounts: List<String> = emptyList(),
+    @SerialName("can_create") val canCreate: Boolean = true,
+)
