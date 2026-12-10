@@ -33,6 +33,10 @@ import io.github.icenux.ccc.ui.AppViewModel
 import io.github.icenux.ccc.ui.CccSettingsScreen
 import io.github.icenux.ccc.ui.RoutinesActions
 import io.github.icenux.ccc.ui.RoutinesScreen
+import io.github.icenux.ccc.ui.PipelineRunScreen
+import io.github.icenux.ccc.ui.PipelineScreen
+import io.github.icenux.ccc.ui.PipelinesActions
+import io.github.icenux.ccc.ui.PipelinesScreen
 import io.github.icenux.ccc.ui.NotesActions
 import io.github.icenux.ccc.ui.NotesScreen
 import io.github.icenux.ccc.ui.SubagentsActions
@@ -127,6 +131,7 @@ private fun App(model: AppViewModel) {
     val accounts by model.accounts.collectAsStateWithLifecycle()
     val agents by model.more.agents.collectAsStateWithLifecycle()
     val routines by model.more.routines.collectAsStateWithLifecycle()
+    val pipelines by model.more.pipelines.collectAsStateWithLifecycle()
     val subagents by model.more.subagents.collectAsStateWithLifecycle()
     val notes by model.more.notes.collectAsStateWithLifecycle()
     val sessions by model.more.sessions.collectAsStateWithLifecycle()
@@ -407,6 +412,21 @@ private fun App(model: AppViewModel) {
                 run = model.more::runRoutine,
             ),
         )
+        Screen.Pipelines, is Screen.Pipeline, is Screen.PipelineRun -> {
+            val actions = PipelinesActions(
+                back = model::back,
+                open = { model.open(Screen.Pipeline(it)) },
+                openRun = { model.open(Screen.PipelineRun(it)) },
+                run = model.more::runPipeline,
+                stop = model.more::stopPipelineRun,
+                answer = model.more::answerPipelineRun,
+            )
+            when (screen) {
+                is Screen.Pipeline -> PipelineScreen(pipelines, screen.name, snackbar, actions)
+                is Screen.PipelineRun -> PipelineRunScreen(pipelines, screen.id, snackbar, actions)
+                else -> PipelinesScreen(pipelines, snackbar, actions)
+            }
+        }
         Screen.Subagents -> SubagentsScreen(
             state = subagents,
             folders = home.conversations.distinctBy { it.path }.map { it.path to "${it.name} · ${it.path}" },

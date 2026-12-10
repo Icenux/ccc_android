@@ -20,6 +20,12 @@ class ChangeFlowTest {
     }
 
     @Test
+    fun `a change of the workflows stays when merged`() {
+        assertEquals(Change(pipelines = true), mergeChanges(Change(pipelines = true), Change()))
+        assertEquals(Change(conversations = listOf(1), pipelines = true), mergeChanges(Change(conversations = listOf(1)), Change(pipelines = true)))
+    }
+
+    @Test
     fun `values offered while one is worked on wait as one, and the last is not lost`() = runBlocking {
         val worked = mutableListOf<List<Int>>()
         val gate = CompletableDeferred<Unit>()

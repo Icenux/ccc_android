@@ -596,4 +596,29 @@
     <string name="account_moving_to">Moves to %1$s once Claude is done</string>
     <string name="switch_at_limit">At a usage limit, move conversations to an account with room left</string>
     <string name="switch_at_limit_hint">Each conversation can say otherwise for itself (its Queue page).</string>
+    <!-- workflows (Icenux/ccc_TUI#435) -->
+    <string name="pipelines">Workflows</string>
+    <string name="pipelines_empty">No workflows. You make them in ccc on the computer (W).</string>
+    <string name="pipeline_off">schedule off</string>
+    <string name="pipeline_waits_at">waits for you at %1$s</string>
+    <string name="pipeline_about">Workflow</string>
+    <string name="pipeline_run">Run</string>
+    <string name="pipeline_run_off">Starting a workflow from the app is off: its steps run commands and Claude without permission checks. To allow it, run on the computer: ccc api skip-permissions on</string>
+    <string name="pipeline_runs">Runs</string>
+    <string name="pipeline_no_runs">It has not run yet.</string>
+    <string name="pipeline_run_title">Run %1$s</string>
+    <string name="pipeline_run_no_inputs">It has no inputs.</string>
+    <string name="pipeline_run_number">Run #%1$d</string>
+    <string name="pipeline_run_state">State</string>
+    <string name="pipeline_stop">Stop</string>
+    <string name="pipeline_stop_title">Stop the run?</string>
+    <string name="pipeline_stop_text">The step that runs now is stopped; the ones after it do not run.</string>
+    <string name="pipeline_waits_for_you">Waits for you</string>
+    <string name="pipeline_waits_text">The step “%1$s” waits for your approval.</string>
+    <string name="pipeline_steps">Steps</string>
+    <string name="pipeline_attempt">attempt %1$d</string>
+    <string name="pipeline_show_all">Show all</string>
+    <string name="pipeline_approve_title">Approve the step</string>
+    <string name="pipeline_reject_title">Reject the step</string>
+    <string name="pipeline_note">Note (optional)</string>
 </resources>

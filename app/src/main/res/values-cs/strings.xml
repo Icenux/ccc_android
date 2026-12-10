@@ -594,4 +594,29 @@
     <string name="account_moving_to">Přesune se na %1$s, až Claude dopracuje</string>
     <string name="switch_at_limit">Při limitu přesunout konverzace na účet s volnem</string>
     <string name="switch_at_limit_hint">Každá konverzace to může mít jinak (její stránka Fronta).</string>
+    <!-- workflows (Icenux/ccc_TUI#435) -->
+    <string name="pipelines">Workflow</string>
+    <string name="pipelines_empty">Žádná workflow. Vytváří se v ccc na počítači (W).</string>
+    <string name="pipeline_off">rozvrh vypnutý</string>
+    <string name="pipeline_waits_at">čeká na vás u %1$s</string>
+    <string name="pipeline_about">Workflow</string>
+    <string name="pipeline_run">Spustit</string>
+    <string name="pipeline_run_off">Spouštět workflow z aplikace je vypnuté: jeho kroky spouštějí příkazy a Claude bez kontroly oprávnění. Povolíte to na počítači: ccc api skip-permissions on</string>
+    <string name="pipeline_runs">Běhy</string>
+    <string name="pipeline_no_runs">Zatím neběželo.</string>
+    <string name="pipeline_run_title">Spustit %1$s</string>
+    <string name="pipeline_run_no_inputs">Nemá žádné vstupy.</string>
+    <string name="pipeline_run_number">Běh #%1$d</string>
+    <string name="pipeline_run_state">Stav</string>
+    <string name="pipeline_stop">Zastavit</string>
+    <string name="pipeline_stop_title">Zastavit běh?</string>
+    <string name="pipeline_stop_text">Krok, který právě běží, se zastaví a další kroky už nepoběží.</string>
+    <string name="pipeline_waits_for_you">Čeká na vás</string>
+    <string name="pipeline_waits_text">Krok „%1$s“ čeká na vaše schválení.</string>
+    <string name="pipeline_steps">Kroky</string>
+    <string name="pipeline_attempt">pokus %1$d</string>
+    <string name="pipeline_show_all">Zobrazit vše</string>
+    <string name="pipeline_approve_title">Schválit krok</string>
+    <string name="pipeline_reject_title">Zamítnout krok</string>
+    <string name="pipeline_note">Poznámka (nepovinná)</string>
 </resources>

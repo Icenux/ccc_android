@@ -67,6 +67,10 @@ sealed interface Screen {
     /** A conversation's reviews, goals, workflows and questions; [tab] 0 … 3. */
     data class Agents(val id: Int, val tab: Int = 0) : Screen
     data object Routines : Screen
+    /** ccc's workflows (Icenux/ccc_TUI#435); one of them with its runs; one run. */
+    data object Pipelines : Screen
+    data class Pipeline(val name: String) : Screen
+    data class PipelineRun(val id: Int) : Screen
     /** The Claude Code agents: the files in .claude/agents. (Not [Agents]: those are a conversation's reviews, goals and workflows.) */
     data object Subagents : Screen
     /** ccc's own Markdown notes, shared with the computer (ccc #223). */
@@ -545,6 +549,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             is Screen.SubagentRunDetail -> openSubagents(screen.id, screen.agentId)
             is Screen.Agents -> more.openAgents(screen.id)
             Screen.Routines -> more.loadRoutines()
+            Screen.Pipelines -> more.loadPipelines()
+            is Screen.Pipeline -> more.openPipeline(screen.name)
+            is Screen.PipelineRun -> more.openPipelineRun(screen.id)
             Screen.Subagents -> more.openSubagents()
             Screen.Notes -> { more.closeNote(); more.openNotes() }
             Screen.NotesArchive -> { more.closeNote(); more.openNotes(archived = true) }
@@ -924,6 +931,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _tasks.value?.id?.takeIf { it in change.conversations }?.let { reloadTasks(it) }
         _overview.value?.id?.takeIf { it in change.conversations }?.let { reloadOverview(it) }
         more.agents.value?.id?.takeIf { it in change.conversations }?.let { more.reloadAgents(it) }
+        if (change.pipelines && _screens.value.any { it is Screen.Pipelines || it is Screen.Pipeline || it is Screen.PipelineRun }) {
+            more.pipelinesChanged()
+        }
     }
 
     // --- the list ----------------------------------------------------------------------
