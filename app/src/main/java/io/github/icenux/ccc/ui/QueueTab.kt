@@ -92,19 +92,21 @@ internal fun QueueTab(state: HomeState, actions: ConversationsActions, routines:
                 Modifier.animateItem().staggeredEntry(index)) { actions.openTasks(entry.conversationId) }
         }
         // The routines stay until you delete them: under the queue, a tap manages them (RoutinesScreen).
-        item(key = "routines-head") {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Caption(stringResource(R.string.queue_routines_section) + routines?.let { " ${it.routines.size}" }.orEmpty(), Modifier.weight(1f))
-                TextButton(onClick = actions.routines) { Text(stringResource(R.string.routines_manage)) }
+        if (state.me.admin) {  // a restricted device has no routines (Icenux/ccc_TUI#364)
+            item(key = "routines-head") {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Caption(stringResource(R.string.queue_routines_section) + routines?.let { " ${it.routines.size}" }.orEmpty(), Modifier.weight(1f))
+                    TextButton(onClick = actions.routines) { Text(stringResource(R.string.routines_manage)) }
+                }
             }
-        }
-        if (routines != null && routines.routines.isEmpty()) {
-            item(key = "routines-empty") {
-                Text(stringResource(R.string.routines_empty), Modifier.fillMaxWidth().padding(8.dp), color = CccColors.Muted)
+            if (routines != null && routines.routines.isEmpty()) {
+                item(key = "routines-empty") {
+                    Text(stringResource(R.string.routines_empty), Modifier.fillMaxWidth().padding(8.dp), color = CccColors.Muted)
+                }
             }
-        }
-        items(routines?.routines.orEmpty(), key = { "routine:${it.id}" }) { routine ->
-            RoutineEntry(routine, Modifier.animateItem(), onClick = actions.routines) { actions.enableRoutine(routine.id, it) }
+            items(routines?.routines.orEmpty(), key = { "routine:${it.id}" }) { routine ->
+                RoutineEntry(routine, Modifier.animateItem(), onClick = actions.routines) { actions.enableRoutine(routine.id, it) }
+            }
         }
     }
 }

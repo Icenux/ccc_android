@@ -14,6 +14,7 @@ import io.github.icenux.ccc.notify.ApkInstaller
 import io.github.icenux.ccc.data.CccApi
 import io.github.icenux.ccc.data.Change
 import io.github.icenux.ccc.data.Conversation
+import io.github.icenux.ccc.data.Me
 import io.github.icenux.ccc.data.ConversationDetail
 import io.github.icenux.ccc.data.Device
 import io.github.icenux.ccc.data.Export
@@ -147,6 +148,8 @@ data class HomeState(
     val live: Boolean = false,
     /** ccc hasn't answered for a while and nothing was loaded: the screen offers to try again or connect elsewhere (#72). */
     val unreachable: Boolean = false,
+    /** What this device may (Icenux/ccc_TUI#364): a restricted one is shown only what it can use. */
+    val me: Me = Me(),
 ) {
     val showArchive: Boolean get() = tab == HomeTab.ARCHIVE
 }
@@ -944,7 +947,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // What the tab shows besides the lists refresh() reads: without these a pull changed nothing there.
             when (_home.value.tab) {
                 HomeTab.SESSIONS -> more.loadSessions()
-                HomeTab.TASKS -> more.loadRoutines()  // the queue itself is loaded by refresh()
+                HomeTab.TASKS -> if (_home.value.me.admin) more.loadRoutines()  // the queue itself is loaded by refresh()
                 else -> Unit
             }
             refresh()
@@ -979,6 +982,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             reachability.reached()
             statusRead = System.currentTimeMillis()
             loadUsage(client)
+            loadMe(client)
             if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
         }
     }
@@ -986,6 +990,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** When the status and the usage were last read (ms): after a mere change they are read again only now and then. */
     private var statusRead = 0L
     private var usageRead = 0L
+
+    private fun loadMe(client: CccApi) {
+        viewModelScope.launch {
+            val me = optional { client.me() } ?: Me()  // an older ccc: the admin
+            if (api === client) _home.update { it.copy(me = me) }
+        }
+    }
 
     private fun loadUsage(client: CccApi) {
         usageRead = System.currentTimeMillis()
@@ -1274,7 +1285,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (tab == HomeTab.SESSIONS) more.loadSessions()
         if (tab == HomeTab.TASKS) {
             viewModelScope.launch { loadQueue() }
-            more.loadRoutines()
+            if (_home.value.me.admin) more.loadRoutines()  // a restricted device has no routines (#364)
         }
     }
 

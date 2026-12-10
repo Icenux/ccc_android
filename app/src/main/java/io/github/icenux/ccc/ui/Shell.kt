@@ -170,10 +170,10 @@ fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -
                 Modifier
                     .weight(1f)
                     .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)
-                    .then(if (swipeable) Modifier.swipeBetween(selected, go) else Modifier),
+                    .then(if (swipeable) Modifier.swipeBetween(selected, go, state.home.me.admin) else Modifier),
             ) { androidx.compose.runtime.CompositionLocalProvider(LocalLeaveGuard provides guard) { content() } }
             if (bar) {
-                CccBottomBar(if (menu) Dest.MORE else selected, go)
+                CccBottomBar(if (menu) Dest.MORE else selected, go, state.home.me.admin)
             }
         }
         if (menu && state.screen != Screen.Setup) {
@@ -190,8 +190,8 @@ fun AppShell(state: ShellState, actions: ShellActions, content: @Composable () -
  * (Dashboard → Chats → Analytics), a swipe right goes back. The menu is never pulled out by a swipe (#82): it opens by
  * "More". Null for a swipe shorter than [threshold] or past the first / last place.
  */
-internal fun swipeTarget(selected: Dest, dx: Float, threshold: Float): Dest? {
-    val order = Dest.entries.filter { it != Dest.MORE }
+internal fun swipeTarget(selected: Dest, dx: Float, threshold: Float, admin: Boolean = true): Dest? {
+    val order = Dest.entries.filter { it != Dest.MORE && (admin || it != Dest.ANALYTICS) }
     val i = order.indexOf(selected)
     return when {
         i < 0 -> null
@@ -202,8 +202,9 @@ internal fun swipeTarget(selected: Dest, dx: Float, threshold: Float): Dest? {
 }
 
 /** A horizontal swipe over the content goes to the next / previous place; a row that scrolls sideways keeps its own swipes. */
-private fun Modifier.swipeBetween(selected: Dest, onGo: (Dest) -> Unit): Modifier = composed {
+private fun Modifier.swipeBetween(selected: Dest, onGo: (Dest) -> Unit, admin: Boolean): Modifier = composed {
     val current by rememberUpdatedState(selected)
+    val isAdmin by rememberUpdatedState(admin)
     val go by rememberUpdatedState(onGo)
     pointerInput(Unit) {
         val threshold = 64.dp.toPx()
@@ -211,7 +212,7 @@ private fun Modifier.swipeBetween(selected: Dest, onGo: (Dest) -> Unit): Modifie
         detectHorizontalDragGestures(
             onDragStart = { total = 0f },
             onDragCancel = { total = 0f },
-            onDragEnd = { swipeTarget(current, total, threshold)?.let(go) },
+            onDragEnd = { swipeTarget(current, total, threshold, isAdmin)?.let(go) },
         ) { change, dx ->
             change.consume()
             total += dx
@@ -231,7 +232,7 @@ private val NAV = listOf(
 )
 
 @Composable
-fun CccBottomBar(selected: Dest, onSelect: (Dest) -> Unit) {
+fun CccBottomBar(selected: Dest, onSelect: (Dest) -> Unit, admin: Boolean = true) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
@@ -244,9 +245,11 @@ fun CccBottomBar(selected: Dest, onSelect: (Dest) -> Unit) {
             .background(CccColors.Surface, shape)
             .border(1.dp, CccColors.Line, shape),
     ) {
+        // A restricted device (Icenux/ccc_TUI#364) has no Analytics: ccc's numbers are all the projects'.
+        val items = NAV.filter { admin || it.dest != Dest.ANALYTICS }
         BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
-            val cell = maxWidth / NAV.size
-            val index = NAV.indexOfFirst { it.dest == selected }.coerceAtLeast(0)
+            val cell = maxWidth / items.size
+            val index = items.indexOfFirst { it.dest == selected }.coerceAtLeast(0)
             // The light that slides to the chosen place.
             val x by animateDpAsState(cell * index, tween(260, easing = FastOutSlowInEasing), label = "nav-indicator")
             Box(
@@ -261,7 +264,7 @@ fun CccBottomBar(selected: Dest, onSelect: (Dest) -> Unit) {
                     },
             )
             Row(Modifier.fillMaxSize()) {
-                NAV.forEach { item ->
+                items.forEach { item ->
                     val on = item.dest == selected
                     val tint by androidx.compose.animation.animateColorAsState(
                         if (on) CccColors.Cyan else CccColors.Faint, tween(200), label = "nav-tint",
@@ -304,7 +307,8 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
     val onMain = state.screen == Screen.Conversations
     val screen = state.screen
     val pink = Color(0xFFFF6B9A)
-    val places = listOf(
+    val admin = home.me.admin  // a restricted device (Icenux/ccc_TUI#364) has none of ccc's own places
+    val places = listOfNotNull(
         MenuEntry(HudIcons.Shield, stringResource(R.string.approvals), CccColors.Red, screen == Screen.Approvals,
             home.permissions.size.takeIf { it > 0 }?.toString(), CccColors.Red) { it.screen(Screen.Approvals) },
         MenuEntry(HudIcons.Tasks, stringResource(R.string.tasks_and_routines), CccColors.Amber, onMain && home.tab == HomeTab.TASKS,
@@ -313,16 +317,20 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
             home.archived.size.takeIf { it > 0 }?.toString()) { it.tab(HomeTab.ARCHIVE) },
         MenuEntry(HudIcons.Archive, stringResource(R.string.archive_notes), CccColors.Dim, screen == Screen.NotesArchive) {
             it.screen(Screen.NotesArchive)
-        },
-        MenuEntry(HudIcons.Helper, stringResource(R.string.subagents), CccColors.Claude, screen == Screen.Subagents) { it.screen(Screen.Subagents) },
-        MenuEntry(HudIcons.Notes, stringResource(R.string.notes), CccColors.Waiting, screen == Screen.Notes) { it.screen(Screen.Notes) },
+        }.takeIf { admin },
+        MenuEntry(HudIcons.Helper, stringResource(R.string.subagents), CccColors.Claude, screen == Screen.Subagents) { it.screen(Screen.Subagents) }
+            .takeIf { admin },
+        MenuEntry(HudIcons.Notes, stringResource(R.string.notes), CccColors.Waiting, screen == Screen.Notes) { it.screen(Screen.Notes) }
+            .takeIf { admin },
         MenuEntry(HudIcons.Bolt, stringResource(R.string.pipelines), CccColors.Cyan,
-            screen == Screen.Pipelines || screen is Screen.Pipeline || screen is Screen.PipelineRun) { it.screen(Screen.Pipelines) },
+            screen == Screen.Pipelines || screen is Screen.Pipeline || screen is Screen.PipelineRun) { it.screen(Screen.Pipelines) }
+            .takeIf { admin },
         MenuEntry(HudIcons.Live, stringResource(R.string.live_sessions), pink, onMain && home.tab == HomeTab.SESSIONS,
-            state.liveSessions?.takeIf { it > 0 }?.toString()) { it.tab(HomeTab.SESSIONS) },
+            state.liveSessions?.takeIf { it > 0 }?.toString()) { it.tab(HomeTab.SESSIONS) }.takeIf { admin },
     )
-    val system = listOf(
-        MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) },
+    val system = listOfNotNull(
+        MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) }
+            .takeIf { admin },
     )
     androidx.activity.compose.BackHandler(onBack = onClose)
     FloatingWindow(

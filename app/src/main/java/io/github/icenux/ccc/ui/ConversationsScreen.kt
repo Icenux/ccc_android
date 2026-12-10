@@ -180,7 +180,8 @@ fun ConversationsScreen(
                 }
             }
         }
-        if (state.tab != HomeTab.ARCHIVE && state.tab != HomeTab.SESSIONS) {
+        // A restricted device that may not start conversations (Icenux/ccc_TUI#364) gets no "New conversation".
+        if (state.tab != HomeTab.ARCHIVE && state.tab != HomeTab.SESSIONS && (state.tab == HomeTab.TASKS || state.me.canCreate)) {
             val tasks = state.tab == HomeTab.TASKS
             CccButton(
                 onClick = { if (tasks) newTask = true else actions.new() },
