@@ -718,7 +718,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _subagents.value = null
         _search.value = SearchState()
         _devices.value = null
-        _deviceHistory.value = emptyList()
         forgetWritten()
         more.forgetServer()
         _screens.value = listOf(Screen.Conversations)
@@ -800,30 +799,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val _devices = MutableStateFlow<List<Device>?>(null)
-    /** The phones signed in to ccc (null until loaded), for the connection screen. */
+    /**
+     * This phone as ccc knows it (null until loaded), for the connection card. The other devices are no business
+     * of the app (#110): they are listed and signed out on the computer; an older ccc that still lists them all
+     * is read for this one only.
+     */
     val devices: StateFlow<List<Device>?> = _devices.asStateFlow()
-
-    private val _deviceHistory = MutableStateFlow<List<Device>>(emptyList())
-    /** The phones signed out before, newest first (read only). */
-    val deviceHistory: StateFlow<List<Device>> = _deviceHistory.asStateFlow()
 
     fun loadDevices() {
         val api = api ?: return
         viewModelScope.launch {
-            guard {
-                val all = api.devices(history = true)
-                _devices.value = all.filter { it.revokedAt == null }
-                _deviceHistory.value = all.filter { it.revokedAt != null }.sortedByDescending { it.revokedAt }
-            }
-        }
-    }
-
-    /** Sign a phone out; this phone itself means signing out here too. */
-    fun signOutDevice(device: Device) {
-        val api = api ?: return
-        viewModelScope.launch {
-            if (!guard { api.removeDevice(device.id) }) return@launch
-            if (device.current) signOut() else loadDevices()
+            guard { _devices.value = api.devices().filter { it.current } }
         }
     }
 
@@ -849,7 +835,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _subagents.value = null
         _search.value = SearchState()
         _devices.value = null
-        _deviceHistory.value = emptyList()
         forgetWritten()
         more.forgetServer()
         _screens.value = listOf(Screen.Setup)

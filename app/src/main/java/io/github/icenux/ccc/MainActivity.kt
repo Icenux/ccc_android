@@ -118,7 +118,6 @@ private fun App(model: AppViewModel) {
     val screens by model.screens.collectAsStateWithLifecycle()
     val home by model.home.collectAsStateWithLifecycle()
     val devices by model.devices.collectAsStateWithLifecycle()
-    val deviceHistory by model.deviceHistory.collectAsStateWithLifecycle()
     val invite by model.invite.collectAsStateWithLifecycle()
     val conversation by model.conversation.collectAsStateWithLifecycle()
     val overview by model.overview.collectAsStateWithLifecycle()
@@ -272,7 +271,6 @@ private fun App(model: AppViewModel) {
                 notifications = notifications,
                 listDetails = listDetails,
                 devices = devices,
-                deviceHistory = deviceHistory,
                 invite = invite,
                 currentServer = model.server,
                 language = model.language,
@@ -283,7 +281,6 @@ private fun App(model: AppViewModel) {
                 notifications = model::setNotifications,
                 signOut = model::signOut,
                 devices = model::loadDevices,
-                signOutDevice = model::signOutDevice,
                 scan = model::scanned,
                 pair = model::pair,
                 inviteDismissed = model::inviteDismissed,
@@ -483,7 +480,6 @@ private fun App(model: AppViewModel) {
                         notifications = notifications,
                         listDetails = listDetails,
                         devices = devices,
-                        deviceHistory = deviceHistory,
                         invite = invite,
                         currentServer = model.server,
                         servers = servers,
@@ -494,7 +490,6 @@ private fun App(model: AppViewModel) {
                         notifications = model::setNotifications,
                         signOut = model::signOut,
                         devices = model::loadDevices,
-                        signOutDevice = model::signOutDevice,
                         scan = model::scanned,
                         pair = model::pair,
                         inviteDismissed = model::inviteDismissed,
