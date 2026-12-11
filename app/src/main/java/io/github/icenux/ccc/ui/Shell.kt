@@ -354,8 +354,8 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
             state.liveSessions?.takeIf { it > 0 }?.toString()) { it.tab(HomeTab.SESSIONS) }.takeIf { admin },
     )
     val system = listOfNotNull(
-        MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) }
-            .takeIf { admin },
+        // A restricted device too: its settings are the app's own (language, notifications, connection).
+        MenuEntry(HudIcons.Sliders, stringResource(R.string.ccc_settings), CccColors.Faint, screen == Screen.CccSettings) { it.screen(Screen.CccSettings) },
     )
     androidx.activity.compose.BackHandler(onBack = onClose)
     FloatingWindow(

@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -86,9 +88,34 @@ class ShellTest {
         compose.waitForIdle()
         compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.approvals)).assertExists()
         for (place in listOf(io.github.icenux.ccc.R.string.notes, io.github.icenux.ccc.R.string.subagents,
-            io.github.icenux.ccc.R.string.pipelines, io.github.icenux.ccc.R.string.live_sessions, io.github.icenux.ccc.R.string.ccc_settings)) {
+            io.github.icenux.ccc.R.string.pipelines, io.github.icenux.ccc.R.string.live_sessions)) {
             compose.onNodeWithText(app.getString(place)).assertDoesNotExist()
         }
+        // The app's own settings it keeps (language, notifications, connection).
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.ccc_settings)).assertExists()
+    }
+
+    @Test
+    fun `a restricted device's settings are the app's own, without ccc's (Icenux ccc_TUI 364)`() {
+        compose.setContent {
+            CccSettingsScreen(null, emptyList(), androidx.compose.material3.SnackbarHostState(),
+                SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}), admin = false,
+                connection = { androidx.compose.material3.Text("connection-card") })
+        }
+        val app = compose.activity
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.swipe_tabs)).assertExists()
+        for (gone in listOf(io.github.icenux.ccc.R.string.settings_queues, io.github.icenux.ccc.R.string.tab_presets,
+            io.github.icenux.ccc.R.string.groups_in_list, io.github.icenux.ccc.R.string.save)) {
+            compose.onNodeWithText(app.getString(gone)).assertDoesNotExist()
+        }
+        compose.onAllNodesWithText(app.getString(io.github.icenux.ccc.R.string.settings_notifications)).onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.phone_notifications)).assertExists()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.settings_telegram)).assertDoesNotExist()
+        compose.onAllNodesWithText(app.getString(io.github.icenux.ccc.R.string.settings_connection)).onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("connection-card").assertExists()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.export_folder)).assertDoesNotExist()
     }
 
     @Test
