@@ -201,6 +201,31 @@ internal fun swipeTarget(selected: Dest, dx: Float, threshold: Float, admin: Boo
     }
 }
 
+/** Where a swipe of [dx] goes from tab [current] of [count]: left to the next, right to the previous; null at an end or when short. */
+internal fun swipeTab(current: Int, count: Int, dx: Float, threshold: Float): Int? = when {
+    dx <= -threshold -> (current + 1).takeIf { it < count }
+    dx >= threshold -> (current - 1).takeIf { it >= 0 }
+    else -> null
+}
+
+/** A horizontal swipe over the content goes to the next / previous tab of a screen with tabs (#108); a field or row that drags sideways keeps its own. */
+fun Modifier.swipeTabs(current: Int, count: Int, onTab: (Int) -> Unit): Modifier = composed {
+    val tab by rememberUpdatedState(current)
+    val go by rememberUpdatedState(onTab)
+    pointerInput(count) {
+        val threshold = 64.dp.toPx()
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragCancel = { total = 0f },
+            onDragEnd = { swipeTab(tab, count, total, threshold)?.let(go) },
+        ) { change, dx ->
+            change.consume()
+            total += dx
+        }
+    }
+}
+
 /** A horizontal swipe over the content goes to the next / previous place; a row that scrolls sideways keeps its own swipes. */
 private fun Modifier.swipeBetween(selected: Dest, onGo: (Dest) -> Unit, admin: Boolean): Modifier = composed {
     val current by rememberUpdatedState(selected)

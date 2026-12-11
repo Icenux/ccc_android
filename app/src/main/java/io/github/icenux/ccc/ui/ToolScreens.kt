@@ -472,8 +472,9 @@ fun CccSettingsScreen(
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(label)) })
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // With the app's swipe setting the tabs go by a swipe too, as the main places do (#108).
+        LazyColumn(Modifier.fillMaxSize().then(if (swipeTabs) Modifier.swipeTabs(tab, tabs.size) { tab = it } else Modifier),
+            contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tab == 0) item {
                 Section(stringResource(R.string.settings_general)) {
                     // The app's own language (not the computer's): applies at once, apart from Save.
