@@ -21,8 +21,6 @@
     <string name="app_language_hint">The language of this app only — independent of the phone and of ccc on the computer.</string>
     <string name="language_system">Follow the phone</string>
     <string name="sign_out_title">Sign out?</string>
-    <string name="sign_out_other">%1$s will be signed out at once and its token stops working.</string>
-    <string name="sign_out_this">%1$s is this phone. It will be signed out and you will have to pair it again.</string>
     <string name="sign_out_this_phone">This phone will be signed out of ccc. You will have to pair it again.</string>
     <string name="pair_title">Sign in to this ccc?</string>
     <string name="pair_text">The QR code is for %1$s. Anyone can print a QR code — continue only if it is your own computer.</string>
@@ -32,20 +30,7 @@
     <string name="scan_hint">On the computer: ccc api pair, or ccc’s Settings → Devices… → Pair a new device. Nothing to type.</string>
     <string name="scan_prompt">Point the camera at the QR code ccc shows</string>
     <string name="setup_manual">Or enter it by hand</string>
-    <string name="devices">Devices</string>
-    <string name="devices_hint">Phones signed in to ccc. Sign one out here, or on the computer (ccc api devices).</string>
-    <string name="device_this">%1$s (this phone)</string>
     <string name="device_never">never seen</string>
-    <string name="history_show">History of signed-out phones (%1$d)</string>
-    <string name="history_hide">Hide the history (%1$d)</string>
-    <string name="history_hint">Every phone that was ever signed in to ccc and later signed out. Read only: nothing can be deleted here.</string>
-    <string name="history_empty">No phone has been signed out yet.</string>
-    <string name="history_signed_out">Signed out %1$s · %2$s</string>
-    <string name="history_joined">Joined %1$s</string>
-    <string name="revoked_app">in the app</string>
-    <string name="revoked_computer">on the computer</string>
-    <string name="revoked_token">a new token replaced it</string>
-    <string name="revoked_unknown">signed out</string>
 
     <!-- Conversations -->
     <string name="conversations_empty">No conversations yet.</string>

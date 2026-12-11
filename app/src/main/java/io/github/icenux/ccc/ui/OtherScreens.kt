@@ -642,49 +642,6 @@ private fun chipColors() = FilterChipDefaults.filterChipColors(
     selectedLabelColor = Color.White,
 )
 
-/** A phone signed out before: when it joined and was last seen, and when and how it was signed out. Read only. */
-@Composable
-private fun DeviceHistoryRow(device: Device) {
-    val how = stringResource(
-        when (device.revokedBy) {
-            "app" -> R.string.revoked_app
-            "computer" -> R.string.revoked_computer
-            "token" -> R.string.revoked_token
-            else -> R.string.revoked_unknown
-        },
-    )
-    val seen = shortTime(device.lastSeenAt) ?: stringResource(R.string.device_never)
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(device.name)
-        Text(stringResource(R.string.history_signed_out, shortTime(device.revokedAt).orEmpty(), how),
-            style = MaterialTheme.typography.bodySmall, color = CccColors.Error)
-        Text(
-            stringResource(R.string.history_joined, shortTime(device.createdAt).orEmpty()) + " · " +
-                listOf(seen, device.lastIp).filter { it.isNotBlank() }.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall, color = CccColors.Muted,
-        )
-    }
-}
-
-/** A phone signed in to ccc: its name, when and from where it was last seen, and a way to sign it out. */
-@Composable
-private fun DeviceRow(device: Device, onSignOut: (Device) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (device.current) stringResource(R.string.device_this, device.name) else device.name,
-                fontWeight = if (device.current) FontWeight.Bold else FontWeight.Normal,
-            )
-            val seen = shortTime(device.lastSeenAt) ?: stringResource(R.string.device_never)
-            Text(listOf(seen, device.lastIp).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
-        }
-        TextButton(onClick = { onSignOut(device) }) {
-            Text(stringResource(R.string.setup_sign_out), color = CccColors.Error)
-        }
-    }
-}
-
 /** Where this phone is connected: the computer's address and what ccc knows of this phone, with the way out. */
 @Composable
 private fun ConnectionCard(server: String, device: Device?, onDisconnect: () -> Unit) {
@@ -781,7 +738,6 @@ data class SetupState(
     val notifications: Boolean,
     val listDetails: Set<String>,
     val devices: List<Device>? = null,
-    val deviceHistory: List<Device> = emptyList(),
     /** A scanned QR code waiting for a yes. */
     val invite: PairingInvite? = null,
     /** The ccc in use, named when [invite] is of another one. */
@@ -799,7 +755,6 @@ class SetupActions(
     val signOut: () -> Unit = {},
     /** Load the phones signed in. */
     val devices: () -> Unit = {},
-    val signOutDevice: (Device) -> Unit = {},
     val scan: (String) -> Unit = {},
     val pair: ((Boolean) -> Unit) -> Unit = {},
     val inviteDismissed: () -> Unit = {},
@@ -847,7 +802,6 @@ fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, s
     val server = state.server
     val signedIn = state.signedIn
     val devices = state.devices
-    val deviceHistory = state.deviceHistory
     val invite = state.invite
     val context = LocalContext.current
     var address by rememberSaveable { mutableStateOf(server) }
@@ -857,8 +811,7 @@ fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, s
     // "busy" stayed on for good — no way to connect again.
     var busy by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    // Signing out is one tap away from a slip: ask first (this phone: a stronger question).
-    var signOutAsk by remember { mutableStateOf<Device?>(null) }
+    // Signing out is one tap away from a slip: ask first.
     var signOutSelfAsk by remember { mutableStateOf(false) }
     val connect = {
         if (address.isNotBlank() && token.text.isNotBlank() && !busy) {
@@ -870,21 +823,6 @@ fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, s
     // The QR code of `ccc api pair`: the library's own screen asks for the camera and reads it.
     val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let(actions.scan)
-    }
-    signOutAsk?.let { device ->
-        AlertDialog(
-            onDismissRequest = { signOutAsk = null },
-            title = { Text(stringResource(R.string.sign_out_title)) },
-            text = {
-                Text(stringResource(if (device.current) R.string.sign_out_this else R.string.sign_out_other, device.name))
-            },
-            confirmButton = {
-                TextButton(onClick = { signOutAsk = null; actions.signOutDevice(device) }) {
-                    Text(stringResource(R.string.setup_sign_out), color = CccColors.Error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { signOutAsk = null }) { Text(stringResource(R.string.cancel)) } },
-        )
     }
     if (signOutSelfAsk) {
         AlertDialog(
@@ -978,20 +916,6 @@ fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, s
             }
             }
             if (signedIn) {
-                Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.devices), style = MaterialTheme.typography.titleSmall,
-                    color = CccColors.Title, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.devices_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
-                devices?.forEach { device -> DeviceRow(device) { signOutAsk = it } }
-                var showHistory by rememberSaveable { mutableStateOf(false) }
-                TextButton(onClick = { showHistory = !showHistory }) {
-                    Text(stringResource(if (showHistory) R.string.history_hide else R.string.history_show, deviceHistory.size))
-                }
-                if (showHistory) {
-                    Text(stringResource(R.string.history_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
-                    if (deviceHistory.isEmpty()) Text(stringResource(R.string.history_empty), color = CccColors.Muted)
-                    deviceHistory.forEach { DeviceHistoryRow(it) }
-                }
                 Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.notifications), style = MaterialTheme.typography.titleSmall,
                     color = CccColors.Title, fontWeight = FontWeight.Bold)
