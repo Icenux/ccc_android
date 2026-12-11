@@ -386,6 +386,12 @@ open class ScreenshotsTest {
         CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}), initialTab = 2)
     }
 
+    @Test
+    fun cccSettingsPhoneNotifications() = shot("ccc_settings_phone_notifications", "Telegram") {
+        CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}),
+            initialTab = 2, notifications = true)
+    }
+
     /** The phone speaks [locale]; the app is set to the other language — the point of the app's own choice. */
     @Test
     fun cccSettingsGeneral() {
@@ -544,14 +550,14 @@ open class ScreenshotsTest {
         androidx.compose.foundation.layout.Column(
             Modifier.fillMaxSize().background(io.github.icenux.ccc.ui.theme.CccColors.Background).padding(16.dp),
         ) {
-            SetupContent(Modifier, SetupState("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, servers = servers),
+            SetupContent(Modifier, SetupState("computer.tailnet.ts.net", true, ListDetail.DEFAULT, servers = servers),
                 SetupActions(addServer = {}), showLanguage = false)
         }
     }
 
     @Test
     fun setup() = shot("setup", "ccc") {
-        SetupScreen(SetupState("", false, false, ListDetail.DEFAULT), SetupActions(), SnackbarHostState(), null)
+        SetupScreen(SetupState("", false, ListDetail.DEFAULT), SetupActions(), SnackbarHostState(), null)
     }
 
     @Test
@@ -560,12 +566,12 @@ open class ScreenshotsTest {
             io.github.icenux.ccc.data.Device(1, "Pixel 8", lastSeenAt = "2026-10-30T12:01:00", lastIp = "100.64.0.7", current = true),
             io.github.icenux.ccc.data.Device(2, "Redmi Note 13", lastSeenAt = "2026-10-29T07:54:00", lastIp = "100.64.0.9"),
         )
-        SetupScreen(SetupState("computer.tailnet.ts.net", true, true, ListDetail.DEFAULT, devices = devices), SetupActions(), SnackbarHostState(), {})
+        SetupScreen(SetupState("computer.tailnet.ts.net", true, ListDetail.DEFAULT, devices = devices), SetupActions(), SnackbarHostState(), {})
     }
 
     @Test
     fun conversationListDetails() = shot("list_details", "computer.tailnet", scrollTo = io.github.icenux.ccc.R.string.detail_path) {
-        SetupScreen(SetupState("computer.tailnet.ts.net", true, true, setOf(ListDetail.GIT)), SetupActions(), SnackbarHostState(), {})
+        SetupScreen(SetupState("computer.tailnet.ts.net", true, setOf(ListDetail.GIT)), SetupActions(), SnackbarHostState(), {})
     }
 
     @Test
