@@ -39,6 +39,33 @@ class ShellTest {
     }
 
     @Test
+    fun `a swipe goes between a screen's tabs, not past its ends (#108)`() {
+        assertEquals(1, swipeTab(0, 5, -100f, 64f))
+        assertEquals(3, swipeTab(4, 5, 100f, 64f))
+        assertNull(swipeTab(4, 5, -100f, 64f))
+        assertNull(swipeTab(0, 5, 100f, 64f))
+        assertNull(swipeTab(2, 5, 30f, 64f))
+    }
+
+    @Test
+    fun `with the setting a swipe goes between the settings' tabs (#108)`() {
+        val settings = io.github.icenux.ccc.data.CccSettings(language = "auto", groups = "project", continueText = "Go on")
+        compose.setContent {
+            CccSettingsScreen(settings, emptyList(), androidx.compose.material3.SnackbarHostState(),
+                SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}), swipeTabs = true)
+        }
+        val app = compose.activity
+        val label = app.getString(io.github.icenux.ccc.R.string.continue_text)
+        compose.onNodeWithText(label).assertDoesNotExist()
+        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithText(label).assertExists()
+        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        compose.onNodeWithText(label).assertDoesNotExist()
+    }
+
+    @Test
     fun `a restricted device has no Analytics to swipe to (Icenux ccc_TUI 364)`() {
         assertNull(swipeTarget(Dest.CHATS, -100f, 64f, admin = false))
         assertEquals(Dest.DASHBOARD, swipeTarget(Dest.CHATS, 100f, 64f, admin = false))
