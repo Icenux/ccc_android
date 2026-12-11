@@ -558,7 +558,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             Screen.Subagents -> more.openSubagents()
             Screen.Notes -> { more.closeNote(); more.openNotes() }
             Screen.NotesArchive -> { more.closeNote(); more.openNotes(archived = true) }
-            Screen.Analytics -> more.loadAnalytics()
+            Screen.Analytics -> { more.loadAnalytics(); more.loadAccountUsage() }
             Screen.CccSettings -> { more.clearSettings(); more.loadSettings() }
             is Screen.Terminal -> more.openTerminal(screen.id, { api }, { foreground && _screens.value.lastOrNull() == screen })
             else -> Unit

@@ -509,6 +509,7 @@ class CccApiTest {
         assertEquals(LimitUsage("weekly_scoped", 31.0, "2026-01-05T10:00:00+00:00", model = "Opus"), usage.limits[2])
         assertEquals("critical", usage.applying(LimitUsage.WEEKLY)?.severity)
         assertNull(usage.applying(LimitUsage.SESSION))
+        assertEquals(listOf("session", "weekly_all", "weekly_scoped"), usage.shown.map { it.kind })  // all shown (#109)
     }
 
     @Test
@@ -519,6 +520,7 @@ class CccApiTest {
 
         assertFalse(usage.credits)
         assertEquals(listOf(LimitUsage("session", 40.0)), usage.applying)
+        assertEquals(usage.applying, usage.shown)
     }
 
     @Test

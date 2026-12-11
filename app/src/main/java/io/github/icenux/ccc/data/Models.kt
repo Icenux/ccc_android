@@ -317,6 +317,8 @@ data class Usage(
     val plan: String = "",
     /** The plan's tier as the login names it ("default_claude_max_20x"; unknown / older ccc: ""). */
     val tier: String = "",
+    /** The plan's name as Claude Code shows it ("Ultra" where the login says "max"; unknown / older ccc: ""). */
+    @SerialName("plan_name") val planName: String = "",
     /** Anthropic's own list of the account's limits; empty: not given (an older ccc, an older answer). */
     val limits: List<LimitUsage> = emptyList(),
     /** Usage credits carry the account on past its plan's limits: a limit at 100 % stops nothing. */
@@ -327,14 +329,21 @@ data class Usage(
      * only the active ones; without the list the windows, which is all an older ccc sends.
      */
     val applying: List<LimitUsage>
-        get() = if (limits.isNotEmpty()) {
-            limits.filter { it.active }
-        } else {
-            listOfNotNull(
-                fiveHour?.let { LimitUsage(LimitUsage.SESSION, it.percent, it.resetsAt) },
-                sevenDay?.let { LimitUsage(LimitUsage.WEEKLY, it.percent, it.resetsAt) },
-            ) + perModel.map { LimitUsage(LimitUsage.WEEKLY_MODEL, it.percent, it.resetsAt, model = it.model) }
-        }
+        get() = if (limits.isNotEmpty()) limits.filter { it.active } else windows
+
+    /**
+     * Every limit Anthropic lists for the account, the one binding now or not (#109): a Pro plan's 5-hour window
+     * beside its weekly one (marked inactive while no session runs), a plan's weekly limit beside a model's own
+     * week. Which ones there are is the plan's; without the list (an older ccc) the windows.
+     */
+    val shown: List<LimitUsage>
+        get() = limits.ifEmpty { windows }
+
+    private val windows: List<LimitUsage>
+        get() = listOfNotNull(
+            fiveHour?.let { LimitUsage(LimitUsage.SESSION, it.percent, it.resetsAt) },
+            sevenDay?.let { LimitUsage(LimitUsage.WEEKLY, it.percent, it.resetsAt) },
+        ) + perModel.map { LimitUsage(LimitUsage.WEEKLY_MODEL, it.percent, it.resetsAt, model = it.model) }
 
     /** The limit of [kind] over all models that applies now, or null (the plan has none such). */
     fun applying(kind: String): LimitUsage? = applying.firstOrNull { it.kind == kind && it.model == null }
@@ -383,6 +392,9 @@ data class StatuslineConnected(val account: String = "", val statusline: Boolean
 /** GET /accounts: the accounts and the one preselected for new conversations. */
 @Serializable
 data class Accounts(val accounts: List<Account> = emptyList(), val default: String = "")
+
+/** One account's usage limits for the Analytics (#109): [usage] null = ccc could not read them. */
+data class AccountUsage(val account: Account, val usage: Usage?, val isDefault: Boolean = false)
 
 /** GET /allowed-folders: where the app may start a conversation (those folders and everything in them). */
 @Serializable

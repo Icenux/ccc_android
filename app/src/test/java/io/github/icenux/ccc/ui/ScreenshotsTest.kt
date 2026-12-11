@@ -375,6 +375,19 @@ open class ScreenshotsTest {
     }
 
     @Test
+    fun analyticsAccounts() = shot("analytics_accounts", "Work") {
+        val accounts = listOf(
+            io.github.icenux.ccc.data.AccountUsage(io.github.icenux.ccc.data.Account(""), io.github.icenux.ccc.data.Usage(plan = "pro", limits = listOf(
+                io.github.icenux.ccc.data.LimitUsage("session", 0.0, active = false),
+                io.github.icenux.ccc.data.LimitUsage("weekly_all", 82.8, "2026-11-03T09:00:00+00:00", severity = "warning"))), isDefault = true),
+            io.github.icenux.ccc.data.AccountUsage(io.github.icenux.ccc.data.Account("work", "Work"), io.github.icenux.ccc.data.Usage(plan = "max", planName = "Ultra", limits = listOf(
+                io.github.icenux.ccc.data.LimitUsage("weekly_all", 12.2, "2026-11-04T18:00:00+00:00"),
+                io.github.icenux.ccc.data.LimitUsage("weekly_scoped", 1.1, "2026-11-04T18:00:00+00:00", active = false, model = "Fable")))),
+        )
+        AnalyticsScreen(analyticsState, home.usage, SnackbarHostState(), {}, { _, _ -> }, {}, accounts)
+    }
+
+    @Test
     fun cccSettings() = shot("ccc_settings", "80 %") {
         CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}), initialTab = 1)
     }

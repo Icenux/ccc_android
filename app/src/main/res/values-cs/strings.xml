@@ -347,6 +347,7 @@
     <string name="tokens_per_model">Tokeny podle modelu</string>
     <string name="tokens_total">tokenů: %1$s</string>
     <string name="turn_off">Vypnout</string>
+    <string name="usage_limits_of">Limity využití · %1$s</string>
     <string name="usage_limits">Limity využití</string>
     <string name="usage_reserve">Rezerva využití</string>
     <string name="workflow">Workflow</string>
