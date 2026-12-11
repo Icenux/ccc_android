@@ -400,6 +400,12 @@ open class ScreenshotsTest {
     }
 
     @Test
+    fun cccSettingsRestricted() = shot("ccc_settings_restricted", "") {
+        CccSettingsScreen(null, emptyList(), SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}),
+            notifications = true, swipeTabs = true, admin = false)
+    }
+
+    @Test
     fun cccSettingsPhoneNotifications() = shot("ccc_settings_phone_notifications", "Telegram") {
         CccSettingsScreen(settingsState, home.promptPresets, SnackbarHostState(), SettingsActions({}, { _, _ -> }, {}, { _, _ -> }, {}),
             initialTab = 2, notifications = true)

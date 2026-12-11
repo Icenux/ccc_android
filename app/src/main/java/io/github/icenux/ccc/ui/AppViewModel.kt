@@ -559,7 +559,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             Screen.Notes -> { more.closeNote(); more.openNotes() }
             Screen.NotesArchive -> { more.closeNote(); more.openNotes(archived = true) }
             Screen.Analytics -> { more.loadAnalytics(); more.loadAccountUsage() }
-            Screen.CccSettings -> { more.clearSettings(); more.loadSettings() }
+            // A restricted device may not read ccc's settings (#364): its screen has the app's own only.
+            Screen.CccSettings -> { more.clearSettings(); if (_home.value.me.admin) more.loadSettings() }
             is Screen.Terminal -> more.openTerminal(screen.id, { api }, { foreground && _screens.value.lastOrNull() == screen })
             else -> Unit
         }

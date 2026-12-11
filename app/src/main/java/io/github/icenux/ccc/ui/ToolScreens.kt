@@ -413,13 +413,16 @@ fun CccSettingsScreen(
     effects: Boolean = true,
     enterSends: Boolean = false,
     swipeTabs: Boolean = false,
+    /** A restricted device (Icenux/ccc_TUI#364) may not read nor change ccc's settings: it gets only the app's own. */
+    admin: Boolean = true,
     connection: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = { HudHeader(stringResource(R.string.ccc_settings), null, actions.back) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        if (state == null) {
+        // A restricted device's form stays empty and is never sent: none of its fields are shown.
+        val state = state ?: if (!admin) CccSettings(language = "", groups = "") else {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(padding))
             return@Scaffold
         }
@@ -469,8 +472,12 @@ fun CccSettingsScreen(
         // One tab per kind of setting, so each is found in one place; the values of all the tabs are
         // kept together and one Save (on the tabs that have fields) sends them.
         var tab by rememberSaveable { mutableIntStateOf(initialTab) }
-        val tabs = listOf(R.string.settings_general, R.string.settings_queues, R.string.settings_notifications,
+        // A restricted device: the app's language and switches, this phone's notifications, the connection.
+        val tabs = if (admin) listOf(R.string.settings_general, R.string.settings_queues, R.string.settings_notifications,
             R.string.tab_presets, R.string.settings_connection)
+        else listOf(R.string.settings_general, R.string.settings_notifications, R.string.settings_connection)
+        val shown = tab.coerceIn(0, tabs.lastIndex)
+        val current = tabs[shown]
         if (choosing != "") {
             val on = if (choosing == "telegram") telegramOn else discordOn
             NotifyCategoriesDialog(
@@ -484,15 +491,15 @@ fun CccSettingsScreen(
             )
         }
         Column(Modifier.fillMaxSize().padding(padding)) {
-        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = CccColors.Background) {
+        SecondaryScrollableTabRow(selectedTabIndex = shown, edgePadding = 12.dp, containerColor = CccColors.Background) {
             tabs.forEachIndexed { i, label ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(label)) })
             }
         }
         // With the app's swipe setting the tabs go by a swipe too, as the main places do (#108).
-        LazyColumn(Modifier.fillMaxSize().then(if (swipeTabs) Modifier.swipeTabs(tab, tabs.size) { tab = it } else Modifier),
+        LazyColumn(Modifier.fillMaxSize().then(if (swipeTabs) Modifier.swipeTabs(shown, tabs.size) { tab = it } else Modifier),
             contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (tab == 0) item {
+            if (current == R.string.settings_general) item {
                 Section(stringResource(R.string.settings_general)) {
                     // The app's own language (not the computer's): applies at once, apart from Save.
                     LanguageChoice(language, onLanguage)
@@ -500,10 +507,10 @@ fun CccSettingsScreen(
                     SettingsSwitch(stringResource(R.string.menu_effects), effects, actions.effects)
                     SettingsSwitch(stringResource(R.string.enter_sends), enterSends, actions.enterSends)
                     SettingsSwitch(stringResource(R.string.swipe_tabs), swipeTabs, actions.swipeTabs)
-                    Picker(stringResource(R.string.groups_in_list), groups, state.groupsChoices.map { it.value to it.label }) { groups = it }
+                    if (admin) Picker(stringResource(R.string.groups_in_list), groups, state.groupsChoices.map { it.value to it.label }) { groups = it }
                 }
             }
-            if (tab == 1) item {
+            if (current == R.string.settings_queues) item {
                 Section(stringResource(R.string.settings_queues)) {
                     OutlinedTextField(continueText, { continueText = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.continue_text)) })
                     Picker(stringResource(R.string.usage_reserve), reserve, listOf("" to off) + state.reserveChoices.map { "$it" to "$it %" }) { reserve = it }
@@ -514,7 +521,7 @@ fun CccSettingsScreen(
                     }
                 }
             }
-            if (tab == 2) item {
+            if (current == R.string.settings_notifications) item {
                 Section(stringResource(R.string.phone_notifications)) {
                     // All of this phone's notifications in one place (#111): they were on the connection screen too.
                     Text(stringResource(R.string.notifications_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
@@ -541,7 +548,7 @@ fun CccSettingsScreen(
                     }) { Text(stringResource(R.string.battery)) }
                 }
             }
-            if (tab == 2) item {
+            if (current == R.string.settings_notifications && admin) item {
                 Section(stringResource(R.string.settings_telegram)) {
                     Text(stringResource(if (state.telegram.on) R.string.on else R.string.telegram_off_hint),
                         color = if (state.telegram.on) CccColors.Claude else CccColors.Waiting, style = MaterialTheme.typography.bodySmall)
@@ -560,7 +567,7 @@ fun CccSettingsScreen(
                     }
                 }
             }
-            if (tab == 2) item {
+            if (current == R.string.settings_notifications && admin) item {
                 Section(stringResource(R.string.settings_discord)) {
                     Text(stringResource(if (state.discord.on) R.string.on else R.string.discord_off_hint),
                         color = if (state.discord.on) CccColors.Claude else CccColors.Waiting, style = MaterialTheme.typography.bodySmall)
@@ -576,7 +583,7 @@ fun CccSettingsScreen(
                     }
                 }
             }
-            if (tab == 4) item {
+            if (current == R.string.settings_connection && admin) item {
                 Section(stringResource(R.string.settings_folders)) {
                     OutlinedTextField(exportFolder, { exportFolder = it }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text(stringResource(R.string.export_folder)) })
@@ -585,8 +592,8 @@ fun CccSettingsScreen(
                         label = { Text(stringResource(R.string.archive_folder)) })
                 }
             }
-            if (tab == 3) item { PromptPresetsSection(presets, actions.savePresets) }
-            if (tab == 3) item {
+            if (current == R.string.tab_presets) item { PromptPresetsSection(presets, actions.savePresets) }
+            if (current == R.string.tab_presets) item {
                 Section(stringResource(R.string.launch_presets)) {
                     if (state.launchPresets.isEmpty()) Text(stringResource(R.string.launch_presets_none), color = CccColors.Muted,
                         style = MaterialTheme.typography.bodySmall)
@@ -602,11 +609,11 @@ fun CccSettingsScreen(
             }
             // The folders above are fields of the same form: their tab has its Save too, before the connection (which
             // is no part of it).
-            if (tab == 4) item { SaveButton(save) }
-            if (tab == 4) item {
+            if (current == R.string.settings_connection && admin) item { SaveButton(save) }
+            if (current == R.string.settings_connection) item {
                 connection()
             }
-            if (tab != 3 && tab != 4) item { SaveButton(save) }
+            if (admin && current != R.string.tab_presets && current != R.string.settings_connection) item { SaveButton(save) }
         }
         }
     }

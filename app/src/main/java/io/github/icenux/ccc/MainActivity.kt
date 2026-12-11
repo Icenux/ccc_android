@@ -470,6 +470,7 @@ private fun App(model: AppViewModel) {
             effects = effects,
             enterSends = enterSends,
             swipeTabs = swipeTabs,
+            admin = home.me.admin,
             connection = {
                 SetupContent(
                     Modifier.fillMaxWidth(),
