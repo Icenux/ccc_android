@@ -431,6 +431,19 @@ class CccApiTest {
     }
 
     @Test
+    fun `a message with images carries them, and a picture comes back as it is (#113)`() = runBlocking {
+        answers["conversations/7/messages"] = 201 to """{"id": 9, "text": "look"}"""
+        answers["conversations/7/images/ab.png"] = 200 to "PNGDATA"
+
+        api().send(7, "look", listOf("aGk="))
+        val picture = api().bytes("conversations/7/images/ab.png")
+
+        assertEquals("""{"text":"look","images":["aGk="]}""", seen[0].body)
+        assertEquals("PNGDATA", String(picture))
+        assertTrue(Message(0, "human", "x").images == 0)  // an older ccc says nothing of pictures
+    }
+
+    @Test
     fun `an error carries ccc's message and code`() = runBlocking {
         answers["status"] = 401 to """{"error": "Missing or wrong API token."}"""
         try {

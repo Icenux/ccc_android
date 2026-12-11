@@ -603,4 +603,6 @@
     <string name="pipeline_approve_title">Schválit krok</string>
     <string name="pipeline_reject_title">Zamítnout krok</string>
     <string name="pipeline_note">Poznámka (nepovinná)</string>
+    <string name="image">Obrázek</string>
+    <string name="attach_image">Přiložit fotku nebo screenshot</string>
 </resources>

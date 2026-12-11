@@ -605,4 +605,6 @@
     <string name="pipeline_approve_title">Approve the step</string>
     <string name="pipeline_reject_title">Reject the step</string>
     <string name="pipeline_note">Note (optional)</string>
+    <string name="image">Image</string>
+    <string name="attach_image">Attach a photo or a screenshot</string>
 </resources>

@@ -273,6 +273,8 @@ data class Message(
     val text: String,
     val time: String? = null,
     val detail: String? = null,
+    /** How many pictures the message itself holds (pasted in the terminal, a screenshot Claude read; #113). */
+    val images: Int = 0,
 )
 
 @Serializable

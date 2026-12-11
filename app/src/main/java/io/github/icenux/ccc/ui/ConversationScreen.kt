@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import kotlinx.coroutines.launch
 
@@ -134,6 +135,10 @@ class ConversationActions(
     val peekUsage: () -> Unit = {},
     /** Connect ccc's status line for the conversation's account; the text says it's done. */
     val connectStatusline: (String) -> Unit = {},
+    /** A message with pictures (base64) into the queue (#113); the callback once it is sent. */
+    val sendImages: (String, List<String>, () -> Unit) -> Unit = { _, _, _ -> },
+    /** A picture of the conversation from ccc, by its path (ChatImages); null when it can't be had. */
+    val image: suspend (String) -> ByteArray? = { null },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,10 +156,31 @@ fun ConversationScreen(
     var draft by drafts.of(state.id)
     // Sending takes a moment, in which the person may write on: the draft is emptied when the message is sent only if
     // it still is that message (what was typed meanwhile stays).
+    // The pictures picked for this message (#113): sent with it, through the queue only.
+    var picked by remember(state.id) { mutableStateOf(listOf<android.net.Uri>()) }
+    var encoding by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sendScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(ChatImages.MAX),
+    ) { uris -> picked = (picked + uris).distinct().take(ChatImages.MAX) }
     val send = { now: Boolean ->
         val sent = draft.text
-        val post = if (now) actions.sendNow else actions.send
-        post(sent) { if (draft.text == sent) draft = TextFieldValue("") }
+        val images = picked
+        if (images.isNotEmpty() && !now) {
+            encoding = true
+            sendScope.launch {
+                val encoded = images.mapNotNull { ChatImages.encode(context.contentResolver, it) }
+                encoding = false
+                if (encoded.isNotEmpty() || sent.isNotBlank()) actions.sendImages(sent, encoded) {
+                    if (draft.text == sent) draft = TextFieldValue("")
+                    picked = picked - images.toSet()
+                }
+            }
+        } else {
+            val post = if (now) actions.sendNow else actions.send
+            post(sent) { if (draft.text == sent) draft = TextFieldValue("") }
+        }
     }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -312,7 +338,8 @@ fun ConversationScreen(
                         }
                     }
                 }
-                if (draft.text.isNotBlank() && !state.sending &&
+                PickedImages(picked) { uri -> picked = picked - uri }
+                if (draft.text.isNotBlank() && !state.sending && picked.isEmpty() &&
                     hasTerminal(detail?.deliveryMode)) {
                     // Send at once, past the queue — always offered, also while ccc holds the conversation (a limit
                     // wait) with nothing queued yet: a bolt, its meaning is the description read by accessibility.
@@ -323,7 +350,17 @@ fun ConversationScreen(
                     ) { Icon(HudIcons.Bolt, sendNowLabel, tint = CccColors.Amber) }
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val sendable = draft.text.isNotBlank() && !state.sending
+                    val sendable = (draft.text.isNotBlank() || picked.isNotEmpty()) && !state.sending && !encoding
+                    // A photo or a screenshot with the message (#113).
+                    val attachLabel = stringResource(R.string.attach_image)
+                    IconButton(
+                        onClick = {
+                            pick.launch(androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        enabled = picked.size < ChatImages.MAX && !state.sending,
+                        modifier = Modifier.size(56.dp).semantics { contentDescription = attachLabel },
+                    ) { Icon(Icons.Filled.Add, attachLabel, tint = CccColors.Cyan) }
                     OutlinedTextField(
                         value = draft,
                         // With "Enter sends": the keyboard's Enter key becomes Send; Shift+Enter (hardware) still starts a new line.
@@ -359,7 +396,7 @@ fun ConversationScreen(
                             .clickable(enabled = sendable) { send(false) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (state.sending) CircularProgressIndicator(Modifier.size(22.dp), color = CccColors.Cyan, strokeWidth = 2.dp)
+                        if (state.sending || encoding) CircularProgressIndicator(Modifier.size(22.dp), color = CccColors.Cyan, strokeWidth = 2.dp)
                         else Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = if (sendable) CccColors.Background else CccColors.Faint)
                     }
                 }
@@ -573,7 +610,8 @@ private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modif
                 end = true, mono = true)
             is CommandLine.Output -> Bubble(stringResource(R.string.command_output), command.text, shortTime(message.time), CccColors.Muted,
                 modifier, mono = true)
-            else -> Bubble(stringResource(R.string.you), message.text, shortTime(message.time), CccColors.Human, modifier, end = true)
+            else -> Bubble(stringResource(R.string.you), ChatImages.withoutImages(message.text), shortTime(message.time), CccColors.Human,
+                modifier, end = true, images = messageImages(message))
         }
         "assistant_text" -> Bubble(stringResource(R.string.claude), message.text, shortTime(message.time), CccColors.Claude, modifier,
             markdown = true, cursor = streaming, took = took?.let { stringResource(R.string.took_for, Elapsed.text(it)) })
@@ -585,6 +623,7 @@ private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modif
 private fun Bubble(
     who: String, text: String, time: String?, color: androidx.compose.ui.graphics.Color, modifier: Modifier, end: Boolean = false,
     markdown: Boolean = false, cursor: Boolean = false, took: String? = null, mono: Boolean = false,
+    images: List<String> = emptyList(),
 ) {
     val shape = RoundedCornerShape(6.dp)
     Box(modifier.fillMaxWidth(), contentAlignment = if (end) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -608,10 +647,11 @@ private fun Bubble(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            SelectionContainer {
+            if (text.isNotEmpty()) SelectionContainer {
                 if (markdown) MarkdownText(text) else Text(text, style = MaterialTheme.typography.bodyMedium, color = CccColors.Text,
                     fontFamily = if (mono) CccFonts.Mono else null)
             }
+            ChatImageRow(images)
             if (cursor) BlinkingCursor(color)
         }
     }
@@ -641,9 +681,19 @@ private fun QueuedBubble(text: String, sending: Boolean, modifier: Modifier) {
                 Spacer(Modifier.width(8.dp))
                 Text("· " + stringResource(if (sending) R.string.sending else R.string.queued).uppercase(), style = MaterialTheme.typography.labelLarge, color = CccColors.Dim)
             }
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = CccColors.Dim)
+            val written = ChatImages.withoutImages(text)
+            if (written.isNotEmpty()) Text(written, style = MaterialTheme.typography.bodyMedium, color = CccColors.Dim)
+            LocalImageSource.current?.let { source -> ChatImageRow(ChatImages.names(text).map { ChatImages.sentPath(source.conversation, it) }) }
         }
     }
+}
+
+/** The pictures of [message] at ccc: those sent with it from the app and those it holds itself (#113). */
+@Composable
+private fun messageImages(message: Message): List<String> {
+    val source = LocalImageSource.current ?: return emptyList()
+    return ChatImages.names(message.text).map { ChatImages.sentPath(source.conversation, it) } +
+        (0 until message.images).map { ChatImages.messagePath(source.conversation, message.index, it) }
 }
 
 /** A tool call or its result: one muted line, the whole of it on a tap. */
@@ -652,8 +702,9 @@ private fun ToolLine(message: Message, modifier: Modifier) {
     var open by rememberSaveable(message.index) { mutableStateOf(false) }
     val call = message.kind == "tool_call"
     val text = if (open) message.detail ?: message.text else message.text
+    Column(modifier.fillMaxWidth()) {
     Row(
-        modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 4.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(if (call) "⚙" else "↳", color = CccColors.Faint, modifier = Modifier.width(24.dp))
@@ -665,6 +716,9 @@ private fun ToolLine(message: Message, modifier: Modifier) {
             maxLines = if (open) Int.MAX_VALUE else PREVIEW_LINES,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    // A picture the tool gave back (a screenshot Claude took and read): shown, not only named (#113).
+    ChatImageRow(messageImages(message.copy(text = "")), Modifier.padding(start = 28.dp))
     }
 }
 

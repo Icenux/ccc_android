@@ -1149,15 +1149,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Into the conversation's queue: Claude gets it when its turn comes. */
     fun send(text: String, onSent: () -> Unit) = deliver(text, onSent) { client, id -> client.send(id, text) }
 
+    /** A message with pictures (base64, ChatImages.encode) into the queue; the text may be empty (#113). */
+    fun sendImages(text: String, images: List<String>, onSent: () -> Unit) =
+        deliver(text, onSent, withImages = images.isNotEmpty()) { client, id -> client.send(id, text, images) }
+
+    /** A picture of the open conversation from ccc (ChatImages' paths); null when it can't be had. */
+    suspend fun image(path: String): ByteArray? = api?.let { client -> runCatching { client.bytes(path) }.getOrNull() }
+
     /** Not into the queue but straight into the session, with Claude Code's "send now": Claude looks at it at once (it interrupts or backgrounds its work). */
     fun sendNow(text: String, onSent: () -> Unit) =
         deliver(text, onSent) { client, id -> client.terminalPaste(id, text, true, now = true) }
 
     /** [text] to the open conversation by [call], one at a time; [onSent] once ccc took it and the chat shows it. */
-    private fun deliver(text: String, onSent: () -> Unit, call: suspend (CccApi, Int) -> Unit) {
+    private fun deliver(text: String, onSent: () -> Unit, withImages: Boolean = false, call: suspend (CccApi, Int) -> Unit) {
         val state = _conversation.value ?: return
         val client = api ?: return
-        if (text.isBlank() || state.sending) return
+        if ((text.isBlank() && !withImages) || state.sending) return
         _conversation.update { it?.copy(sending = true) }
         viewModelScope.launch {
             val sent = guard {
