@@ -33,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
@@ -115,24 +117,78 @@ fun SearchPopup(state: SearchState, onSearch: (String) -> Unit, onOpen: (Int) ->
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
-/** The bell: the approvals waiting, decided right here, in a window at the top (#85). */
+/**
+ * The bell's window (#130): everything that waits for you now. An approval is decided right here; anything else
+ * leads where it is dealt with — its conversation, the limits, the update — and is gone once it is.
+ */
 @Composable
-fun ApprovalsPopup(
-    permissions: List<Permission>,
+fun NotificationsPopup(
+    items: List<io.github.icenux.ccc.data.BellItem>,
     onDecide: (Permission, String, (Boolean) -> Unit) -> Unit,
     onOpen: (Int) -> Unit,
+    onLimits: (() -> Unit)?,
+    onUpdate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     TopPopup(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.approvals), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = CccColors.Text)
+            Text(stringResource(R.string.bell), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = CccColors.Text)
             IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.close), tint = CccColors.Dim) }
         }
-        if (permissions.isEmpty()) {
-            Text(stringResource(R.string.no_approvals), color = CccColors.Muted, modifier = Modifier.padding(vertical = 12.dp))
+        if (items.isEmpty()) {
+            Text(stringResource(R.string.bell_empty), color = CccColors.Muted, modifier = Modifier.padding(vertical = 12.dp))
         }
+        val approvals = items.filterIsInstance<io.github.icenux.ccc.data.BellItem.Approval>().map { it.permission }
+        val others = items.filterNot { it is io.github.icenux.ccc.data.BellItem.Approval }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            approvalItems(permissions, onDecide, onOpen)
+            approvalItems(approvals, onDecide, onOpen)
+            items(others.size, key = { others[it].key }) { index ->
+                when (val item = others[index]) {
+                    is io.github.icenux.ccc.data.BellItem.Question -> BellRow(CccColors.Red, item.question.name,
+                        stringResource(R.string.prompt_title) + ": " + item.question.prompt.question.ifBlank { item.question.prompt.options.firstOrNull()?.label.orEmpty() }) {
+                        onOpen(item.question.conversationId)
+                    }
+                    is io.github.icenux.ccc.data.BellItem.NeedsYou -> {
+                        val w = item.waiting
+                        val (color, text) = when (w.kind) {
+                            "error" -> CccColors.Red to stringResource(R.string.waiting_error)
+                            "limit" -> CccColors.Amber to stringResource(R.string.waiting_limit)
+                            "done" -> CccColors.Claude to stringResource(R.string.waiting_done)
+                            else -> CccColors.Cyan to w.label
+                        }
+                        BellRow(color, w.name, text) { onOpen(w.conversationId) }
+                    }
+                    is io.github.icenux.ccc.data.BellItem.Limit -> BellRow(CccColors.Amber, stringResource(R.string.usage_limit_title),
+                        io.github.icenux.ccc.notify.WatchService.usageLimitText(context, item.limit), onLimits)
+                    is io.github.icenux.ccc.data.BellItem.Update -> BellRow(CccColors.Cyan, stringResource(R.string.update_notification_title),
+                        item.version?.let { stringResource(R.string.update_available, it) } ?: stringResource(R.string.update_available_any), onUpdate)
+                    is io.github.icenux.ccc.data.BellItem.Approval -> Unit
+                }
+            }
         }
     }
 }
+
+/** One line of the bell: a coloured mark, what it is about, what happened; a tap leads there ([onClick] null: nowhere). */
+@Composable
+private fun BellRow(color: androidx.compose.ui.graphics.Color, title: String, text: String, onClick: (() -> Unit)?) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+    Row(
+        Modifier.fillMaxWidth().then(Modifier.clip(shape)).background(CccColors.Surface, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlowDot(color)
+        androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 10.dp))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = CccColors.Text, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (onClick != null) Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = CccColors.Faint)
+    }
+}
+

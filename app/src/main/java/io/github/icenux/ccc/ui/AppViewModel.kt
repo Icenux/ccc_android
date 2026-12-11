@@ -150,6 +150,8 @@ data class HomeState(
     val unreachable: Boolean = false,
     /** What this device may (Icenux/ccc_TUI#364): a restricted one is shown only what it can use. */
     val me: Me = Me(),
+    /** The questions Claude Code asks in its terminals now (#130: in the bell). */
+    val questions: List<io.github.icenux.ccc.data.Alert.Question> = emptyList(),
 ) {
     val showArchive: Boolean get() = tab == HomeTab.ARCHIVE
 }
@@ -969,7 +971,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             statusRead = System.currentTimeMillis()
             loadUsage(client)
             loadMe(client)
+            loadQuestions(client, null)
             if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
+        }
+    }
+
+    /** Reads the terminals' questions, as the notifications do: of [change]'s conversations only (null: of all). */
+    private var questionWatch: Pair<CccApi, io.github.icenux.ccc.data.QuestionWatch>? = null
+    private val questionLook = Mutex()
+
+    private fun loadQuestions(client: CccApi, change: Change?) {
+        val watch = questionWatch?.takeIf { it.first === client }?.second
+            ?: io.github.icenux.ccc.data.QuestionWatch({ client.conversations() }, { client.terminal(it).screen }).also { questionWatch = client to it }
+        viewModelScope.launch {
+            val asked = questionLook.withLock { optional { watch.look(change) } } ?: return@launch
+            if (api === client) _home.update { it.copy(questions = asked) }
         }
     }
 
@@ -1032,6 +1048,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             reachability.reached()
+            loadQuestions(client, change)
             if (now - usageRead >= USAGE_EVERY_MS) loadUsage(client)
             if (_home.value.tab == HomeTab.TASKS) viewModelScope.launch { loadQueue() }
         }
@@ -1085,6 +1102,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun openConversation(id: Int) {
         _conversation.value = ConversationState(id)
+        // Opened from anywhere, its "finished" notification is read: out of the shade too, not only out of the bell (#130).
+        io.github.icenux.ccc.notify.WatchService.seen(getApplication(), id)
         watchPrompt(id)
         viewModelScope.launch {
             reloadConversation(id)

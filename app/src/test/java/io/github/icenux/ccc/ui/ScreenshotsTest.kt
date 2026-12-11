@@ -503,10 +503,17 @@ open class ScreenshotsTest {
     }
 
     @Test
-    fun approvals() = shot("approvals", "shop-api", dialog = true, act = { tap(io.github.icenux.ccc.R.string.approvals) }) {
+    fun approvals() = shot("approvals", "shop-api", dialog = true, act = { tap(io.github.icenux.ccc.R.string.bell) }) {
         shell(HomeTab.DASHBOARD) {
-            ConversationsScreen(home.copy(tab = HomeTab.DASHBOARD, permissions = listOf(permission)), ListDetail.DEFAULT, null,
-                SnackbarHostState(), listActions)
+            // The bell lists all that waits (#130): an approval, a question in a terminal, an error, a finished reply, an update.
+            val question = io.github.icenux.ccc.data.Alert.Question(2, "docs-site",
+                io.github.icenux.ccc.data.TerminalPrompt("Do you want to publish the changelog?",
+                    listOf(io.github.icenux.ccc.data.PromptOption(1, "Yes", true), io.github.icenux.ccc.data.PromptOption(2, "No", false))))
+            ConversationsScreen(
+                home.copy(tab = HomeTab.DASHBOARD, permissions = listOf(permission), questions = listOf(question),
+                    waiting = home.waiting + Waiting(5, "infra", "done", "done"),
+                    status = home.status!!.copy(update = io.github.icenux.ccc.data.UpdateInfo(available = true, remoteHead = "abc1234", version = "0.2.0"))),
+                ListDetail.DEFAULT, null, SnackbarHostState(), listActions)
         }
     }
 

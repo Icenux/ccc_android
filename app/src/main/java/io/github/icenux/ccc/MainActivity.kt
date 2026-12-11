@@ -329,6 +329,7 @@ private fun App(model: AppViewModel) {
                 search = model::search,
                 tab = model::showTab,
                 archiveNotes = { model.goTo(Screen.NotesArchive) },
+                openAnalytics = { model.open(Screen.Analytics) }.takeIf { home.me.admin },
                 filter = model::setFilter,
                 filterState = model::toggleFilterState,
                 updateApp = model::updateApp,

@@ -604,4 +604,6 @@
     <string name="image">Image</string>
     <string name="attach_image">Attach a photo or a screenshot</string>
     <string name="context_compacted">Context compacted</string>
+    <string name="bell">Notifications</string>
+    <string name="bell_empty">Nothing waits for you.</string>
 </resources>
