@@ -479,7 +479,7 @@ fun CccSettingsScreen(
                 Section(stringResource(R.string.settings_general)) {
                     // The app's own language (not the computer's): applies at once, apart from Save.
                     LanguageChoice(language, onLanguage)
-                    SettingsSwitch(stringResource(R.string.notifications_on_short), notifications, actions.notifications)
+                    NotificationsSwitch(stringResource(R.string.notifications_on_short), notifications, actions.notifications)
                     SettingsSwitch(stringResource(R.string.menu_effects), effects, actions.effects)
                     SettingsSwitch(stringResource(R.string.enter_sends), enterSends, actions.enterSends)
                     SettingsSwitch(stringResource(R.string.swipe_tabs), swipeTabs, actions.swipeTabs)
@@ -499,7 +499,9 @@ fun CccSettingsScreen(
             }
             if (tab == 2) item {
                 Section(stringResource(R.string.phone_notifications)) {
-                    SettingsSwitch(stringResource(R.string.notifications_on_short), notifications, actions.notifications)
+                    // All of this phone's notifications in one place (#111): they were on the connection screen too.
+                    Text(stringResource(R.string.notifications_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+                    NotificationsSwitch(stringResource(R.string.notifications_on_short), notifications, actions.notifications)
                     Text(stringResource(R.string.alert_kinds_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
                     listOf(
                         AlertKind.APPROVAL to R.string.alert_kind_approval,
@@ -514,6 +516,12 @@ fun CccSettingsScreen(
                     }
                     SettingsSwitch(stringResource(R.string.persistent_notification), persistent, actions.persistent)
                     Text(stringResource(R.string.persistent_notification_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    CccButton(kind = ButtonKind.SECONDARY, onClick = { context.startActivity(notificationSettingsIntent(context)) },
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.notification_settings)) }
+                    CccButton(kind = ButtonKind.SECONDARY, modifier = Modifier.fillMaxWidth(), onClick = {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }) { Text(stringResource(R.string.battery)) }
                 }
             }
             if (tab == 2) item {
@@ -700,3 +708,20 @@ private fun NotifyCategoriesDialog(
 @Composable
 private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) =
     SwitchRow(label, checked, style = MaterialTheme.typography.bodyMedium, color = Color.Unspecified, onChange = onChange)
+
+/** The app's notifications on / off: Android 13+ asks first whether the app may notify; refused, the system's settings open. */
+@Composable
+private fun NotificationsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // No one to ask through (a preview, a context of another language without its activity): the switch alone.
+    val ask = if (androidx.activity.compose.LocalActivityResultRegistryOwner.current == null) null
+    else androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) onChange(true) else context.startActivity(notificationSettingsIntent(context)) }
+    SettingsSwitch(label, checked) { on ->
+        val allowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (on && !allowed && ask != null) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else onChange(on)
+    }
+}

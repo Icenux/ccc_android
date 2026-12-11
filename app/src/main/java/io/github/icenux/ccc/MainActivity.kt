@@ -268,7 +268,6 @@ private fun App(model: AppViewModel) {
             state = SetupState(
                 server = model.server,
                 signedIn = screens.size > 1,
-                notifications = notifications,
                 listDetails = listDetails,
                 devices = devices,
                 invite = invite,
@@ -278,7 +277,6 @@ private fun App(model: AppViewModel) {
             actions = SetupActions(
                 listDetail = model::setListDetail,
                 connect = model::connect,
-                notifications = model::setNotifications,
                 signOut = model::signOut,
                 devices = model::loadDevices,
                 scan = model::scanned,
@@ -290,11 +288,10 @@ private fun App(model: AppViewModel) {
             onBack = if (screens.size > 1) model::back else null,
         )
         Screen.AddServer -> SetupScreen(
-            state = SetupState(server = "", signedIn = false, notifications = notifications, listDetails = listDetails, invite = invite),
+            state = SetupState(server = "", signedIn = false, listDetails = listDetails, invite = invite),
             actions = SetupActions(
                 listDetail = model::setListDetail,
                 connect = model::connect,
-                notifications = model::setNotifications,
                 signOut = model::signOut,
                 scan = model::scanned,
                 pair = model::pair,
@@ -477,7 +474,6 @@ private fun App(model: AppViewModel) {
                     SetupState(
                         server = model.server,
                         signedIn = true,
-                        notifications = notifications,
                         listDetails = listDetails,
                         devices = devices,
                         invite = invite,
@@ -487,7 +483,6 @@ private fun App(model: AppViewModel) {
                     SetupActions(
                         listDetail = model::setListDetail,
                         connect = model::connect,
-                        notifications = model::setNotifications,
                         signOut = model::signOut,
                         devices = model::loadDevices,
                         scan = model::scanned,

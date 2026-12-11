@@ -32,13 +32,9 @@ import androidx.compose.foundation.layout.width
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import io.github.icenux.ccc.data.SavedServer
 import androidx.compose.foundation.layout.Arrangement
@@ -94,7 +90,6 @@ import com.journeyapps.barcodescanner.ScanOptions
 import io.github.icenux.ccc.data.Device
 import io.github.icenux.ccc.data.Language
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -735,7 +730,6 @@ fun LanguageChoice(language: String, onLanguage: (String) -> Unit) {
 data class SetupState(
     val server: String,
     val signedIn: Boolean,
-    val notifications: Boolean,
     val listDetails: Set<String>,
     val devices: List<Device>? = null,
     /** A scanned QR code waiting for a yes. */
@@ -751,7 +745,6 @@ class SetupActions(
     val listDetail: (String, Boolean) -> Unit = { _, _ -> },
     /** Server and token; the callback says whether ccc took them. */
     val connect: (String, String, (Boolean) -> Unit) -> Unit = { _, _, _ -> },
-    val notifications: (Boolean) -> Unit = {},
     val signOut: () -> Unit = {},
     /** Load the phones signed in. */
     val devices: () -> Unit = {},
@@ -796,7 +789,7 @@ fun SetupScreen(
     }
 }
 
-/** Everything of the connection (sign-in, phones, notifications of this phone, list details) — the screen and the Settings tab share it. */
+/** Everything of the connection (sign-in, this phone, list details) — the screen and the Settings tab share it. */
 @Composable
 fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, showLanguage: Boolean = true) {
     val server = state.server
@@ -856,11 +849,6 @@ fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, s
         )
     }
     LaunchedEffect(signedIn) { if (signedIn) actions.devices() }
-    // Android 13+ asks before an app may notify; on a yes, watching starts.
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) actions.notifications(true)
-        else context.startActivity(notificationSettingsIntent(context))
-    }
     Column(
         modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -917,27 +905,6 @@ fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, s
             }
             if (signedIn) {
                 Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.notifications), style = MaterialTheme.typography.titleSmall,
-                    color = CccColors.Title, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.notifications_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.notifications_on), Modifier.weight(1f))
-                    Switch(checked = state.notifications, onCheckedChange = { on ->
-                        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                            PackageManager.PERMISSION_GRANTED
-                        if (on && !allowed) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else actions.notifications(on)
-                    })
-                }
-                CccButton(kind = ButtonKind.SECONDARY, 
-                    onClick = { context.startActivity(notificationSettingsIntent(context)) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.notification_settings)) }
-                CccButton(kind = ButtonKind.SECONDARY, 
-                    onClick = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.battery)) }
-                Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.list_details), style = MaterialTheme.typography.titleSmall,
                     color = CccColors.Title, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.list_details_hint), style = MaterialTheme.typography.bodySmall, color = CccColors.Muted)
@@ -958,5 +925,5 @@ fun SetupContent(modifier: Modifier, state: SetupState, actions: SetupActions, s
 
 
 /** The system's notification settings of this app (allow / block, channels). */
-private fun notificationSettingsIntent(context: android.content.Context) =
+internal fun notificationSettingsIntent(context: android.content.Context) =
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
