@@ -388,8 +388,6 @@
     <string name="close">Close</string>
     <string name="menu_section_ccc">ccc</string>
     <string name="menu_section_system">System</string>
-    <string name="menu_live">live</string>
-    <string name="menu_stale">not live</string>
     <string name="notifications_on_short">Notify while closed</string>
     <string name="menu_effects">Glow &amp; animations</string>
     <string name="swipe_tabs">Swipe left / right to switch tabs</string>

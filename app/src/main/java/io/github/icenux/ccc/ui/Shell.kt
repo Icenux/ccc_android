@@ -383,8 +383,8 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
                 places.forEach { entry -> MenuRow(entry, index++, big = true) { onGo(entry.go) } }
                 Caption(stringResource(R.string.menu_section_system), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
                 system.forEach { entry -> MenuRow(entry, index++, big = false) { onGo(entry.go) } }
+                // No usage limits here: they are in Analytics and on the Dashboard (#128).
                 Spacer(Modifier.height(8.dp))
-                MenuFooter(state)
             }
         }
     }
@@ -478,22 +478,3 @@ private fun MenuRow(entry: MenuEntry, index: Int, big: Boolean, onClick: () -> U
     }
 }
 
-@Composable
-private fun MenuFooter(state: ShellState) {
-    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.home.usage?.let { usage ->
-            HudPanel(brackets = false, glow = true, contentPadding = PaddingValues(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Caption(stringResource(R.string.usage_limits), Modifier.weight(1f))
-                    Text(
-                        stringResource(if (state.home.live) R.string.menu_live else R.string.menu_stale),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (state.home.live) CccColors.Cyan else CccColors.Faint,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                UsageCard(usage)
-            }
-        }
-    }
-}

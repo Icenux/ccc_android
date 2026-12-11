@@ -255,4 +255,20 @@ class ShellTest {
         assertEquals(listOf<Screen>(Screen.Notes), screens)
         compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.archive_notes)).assertDoesNotExist()
     }
+
+    @Test
+    fun `the menu shows no usage limits, they are in Analytics (#128)`() {
+        val usage = io.github.icenux.ccc.data.Usage(io.github.icenux.ccc.data.UsageWindow(40.0), io.github.icenux.ccc.data.UsageWindow(20.0))
+        compose.setContent {
+            AppShell(
+                ShellState(Screen.Conversations, HomeState(tab = HomeTab.DASHBOARD, usage = usage), "computer", null),
+                ShellActions(tab = {}, screen = {}),
+            ) { Box(Modifier.fillMaxSize()) }
+        }
+        val app = compose.activity
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.more)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.ccc_settings)).assertExists()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.usage_limits)).assertDoesNotExist()
+    }
 }
