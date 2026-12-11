@@ -160,7 +160,8 @@ open class ScreenshotsTest {
     @Test
     fun archive() = shot("archive", "old-prototype") {
         shell(HomeTab.ARCHIVE) {
-            ConversationsScreen(home.copy(tab = HomeTab.ARCHIVE, filter = "proto"), ListDetail.DEFAULT, null, SnackbarHostState(), listActions)
+            ConversationsScreen(home.copy(tab = HomeTab.ARCHIVE, filter = "proto"), ListDetail.DEFAULT, null, SnackbarHostState(),
+                ConversationsActions({}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, archiveNotes = {}))
         }
     }
 
@@ -369,6 +370,12 @@ open class ScreenshotsTest {
     fun subagents() = shot("subagents", "test-runner") {
         SubagentsScreen(subagentsState, listOf("/home/me/shop-api" to "shop-api · /home/me/shop-api"), SnackbarHostState(),
             SubagentsActions({}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _, _, _ -> }))
+    }
+
+    /** The notes' half of the archive (#129). */
+    @Test
+    fun notes_archive() = shot("notes_archive", "ideas/api-for-android") {
+        NotesScreen(notesState.copy(archived = true), SnackbarHostState(), notesActions)
     }
 
     @Test

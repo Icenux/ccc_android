@@ -259,8 +259,6 @@
     <string name="routines">Routines</string>
     <string name="routines_empty">No routines yet.</string>
     <!-- ccc's own notes (Markdown files shared with the computer, ccc #223) -->
-    <string name="archive_conversations">Conversation archive</string>
-    <string name="archive_notes">Notes archive</string>
     <string name="notes_archive_hint">Archived notes: out of the list, kept on the computer (archived-notes in ccc\'s folder). Hold one to restore or delete it.</string>
     <string name="notes_archive_empty">No archived notes.</string>
     <string name="note_archive">Archive</string>

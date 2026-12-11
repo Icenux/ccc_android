@@ -126,6 +126,8 @@ class ConversationsActions(
     val addTask: (Int, String, String, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
     /** A routine's switch in the Tasks & Routines tab (id, on). */
     val enableRoutine: (Int, Boolean) -> Unit = { _, _ -> },
+    /** The archive's notes half (#129); null: none (a restricted device has no notes). */
+    val archiveNotes: (() -> Unit)? = null,
 )
 
 private val MARKERS = listOf(ListFilter.WORKING, ListFilter.APPROVAL, ListFilter.ERROR, ListFilter.UNSEEN)
@@ -165,6 +167,9 @@ fun ConversationsScreen(
                 HomeTab.TASKS -> QueueHeader(state) { actions.tab(HomeTab.DASHBOARD) }
                 HomeTab.SESSIONS -> HudHeader(stringResource(R.string.live_sessions), sessions?.let { stringResource(R.string.sessions_count, it.size) },
                     onBack = { actions.tab(HomeTab.DASHBOARD) })
+            }
+            if (state.tab == HomeTab.ARCHIVE && state.me.admin) actions.archiveNotes?.let { notes ->
+                ArchiveSwitch(notes = false, onSwitch = { if (it) notes() })
             }
             OfflineBanner(state)
             PullToRefreshBox(

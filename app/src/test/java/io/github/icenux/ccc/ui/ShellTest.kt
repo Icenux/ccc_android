@@ -253,6 +253,6 @@ class ShellTest {
         compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.notes)).performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf<Screen>(Screen.Notes), screens)
-        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.archive_notes)).assertDoesNotExist()
+        compose.onNodeWithText(app.getString(io.github.icenux.ccc.R.string.ccc_settings)).assertDoesNotExist()
     }
 }
