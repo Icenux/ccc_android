@@ -74,6 +74,8 @@ class NotesActions(
     val delete: (Note) -> Unit,
     /** Into the notes' archive (true) or back into the list (false). */
     val archive: (Note, Boolean) -> Unit = { _, _ -> },
+    /** The archive's conversations half (#129). */
+    val archiveConversations: () -> Unit = {},
 )
 
 /** A note's name as the list shows it: its path without ".md" — never the start of its text. */
@@ -97,7 +99,13 @@ fun NotesScreen(state: NotesState, snackbar: SnackbarHostState, actions: NotesAc
     var held by remember { mutableStateOf<Note?>(null) }
     var deleting by remember { mutableStateOf<Note?>(null) }
     Scaffold(
-        topBar = { HudHeader(stringResource(if (state.archived) R.string.archive_notes else R.string.notes), null, actions.back) },
+        topBar = {
+            androidx.compose.foundation.layout.Column {
+                // The notes' archive is one half of the archive (#129): its title is the archive's, the switch goes to the conversations.
+                HudHeader(stringResource(if (state.archived) R.string.archive else R.string.notes), null, actions.back)
+                if (state.archived) ArchiveSwitch(notes = true, onSwitch = { if (!it) actions.archiveConversations() })
+            }
+        },
         floatingActionButton = {
             if (!state.archived) {
                 FloatingActionButton(onClick = { creating = true }, containerColor = CccColors.Waiting, contentColor = Color.Black) {

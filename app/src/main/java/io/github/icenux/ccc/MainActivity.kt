@@ -328,6 +328,7 @@ private fun App(model: AppViewModel) {
                 refresh = model::pullToRefresh,
                 search = model::search,
                 tab = model::showTab,
+                archiveNotes = { model.goTo(Screen.NotesArchive) },
                 filter = model::setFilter,
                 filterState = model::toggleFilterState,
                 updateApp = model::updateApp,
@@ -454,6 +455,7 @@ private fun App(model: AppViewModel) {
                 rename = model.more::renameNote,
                 delete = model.more::deleteNote,
                 archive = model.more::archiveNote,
+                archiveConversations = { model.goTo(io.github.icenux.ccc.ui.HomeTab.ARCHIVE) },
             ),
         )
         Screen.Analytics -> AnalyticsScreen(

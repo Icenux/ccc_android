@@ -338,11 +338,10 @@ private fun MenuWindow(state: ShellState, actions: ShellActions, onClose: () -> 
             home.permissions.size.takeIf { it > 0 }?.toString(), CccColors.Red) { it.screen(Screen.Approvals) },
         MenuEntry(HudIcons.Tasks, stringResource(R.string.tasks_and_routines), CccColors.Amber, onMain && home.tab == HomeTab.TASKS,
             home.conversations.sumOf { it.pending }.takeIf { it > 0 }?.toString()) { it.tab(HomeTab.TASKS) },
-        MenuEntry(HudIcons.Archive, stringResource(R.string.archive_conversations), CccColors.Dim, onMain && home.tab == HomeTab.ARCHIVE,
+        // One archive, its conversations and notes switched inside it (#129).
+        MenuEntry(HudIcons.Archive, stringResource(R.string.archive), CccColors.Dim,
+            (onMain && home.tab == HomeTab.ARCHIVE) || screen == Screen.NotesArchive,
             home.archived.size.takeIf { it > 0 }?.toString()) { it.tab(HomeTab.ARCHIVE) },
-        MenuEntry(HudIcons.Archive, stringResource(R.string.archive_notes), CccColors.Dim, screen == Screen.NotesArchive) {
-            it.screen(Screen.NotesArchive)
-        }.takeIf { admin },
         MenuEntry(HudIcons.Helper, stringResource(R.string.subagents), CccColors.Claude, screen == Screen.Subagents) { it.screen(Screen.Subagents) }
             .takeIf { admin },
         MenuEntry(HudIcons.Notes, stringResource(R.string.notes), CccColors.Waiting, screen == Screen.Notes) { it.screen(Screen.Notes) }
