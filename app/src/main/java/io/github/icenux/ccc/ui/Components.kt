@@ -157,26 +157,29 @@ fun ApprovalCard(
 }
 
 /**
- * The usage limits that apply to the account now ([Usage.applying]) — the ones the alerts and the lasting
- * notification go by: a model's own limit too, none that Anthropic lists but doesn't apply (ccc still sends the
- * 5-hour window to a plan that has none), and a word when usage credits carry the account past them.
+ * The account's usage limits, all that Anthropic lists for it ([Usage.shown], #109): the 5-hour window and the
+ * week of a Pro plan, a plan's week and a model's own one — not only the one that binds now, which left a single
+ * bar. A word when usage credits carry the account past them.
  */
 @Composable
 fun UsageCard(usage: Usage, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        usage.applying.forEach { UsageWithReset(limitLabel(it), it.percent, it.resetsAt) }
+        usage.shown.forEach { UsageWithReset(limitLabel(it), it.percent, it.resetsAt) }
         if (usage.credits) {
             Text(stringResource(R.string.usage_credits), style = MaterialTheme.typography.labelSmall, color = CccColors.Dim)
         }
     }
 }
 
-/** A model's own limit by the model, the others by their window; a kind the app has no words for as Anthropic names it. */
+/** A limit by its window, a model's own one with the model ("7 days · Fable"); a kind the app has no words for as Anthropic names it. */
 @Composable
-private fun limitLabel(limit: LimitUsage): String = limit.model ?: when {
-    limit.kind == LimitUsage.SESSION -> stringResource(R.string.usage_five_hour)
-    limit.kind.startsWith("weekly") -> stringResource(R.string.usage_seven_day)
-    else -> limit.kind.replace('_', ' ')
+internal fun limitLabel(limit: LimitUsage): String {
+    val window = when {
+        limit.kind == LimitUsage.SESSION -> stringResource(R.string.usage_five_hour)
+        limit.kind.startsWith("weekly") -> stringResource(R.string.usage_seven_day)
+        else -> limit.kind.replace('_', ' ')
+    }
+    return if (limit.model != null) "$window · ${limit.model}" else window
 }
 
 /** A limit's bar with, under it, when that limit resets (and how long that is from now). */

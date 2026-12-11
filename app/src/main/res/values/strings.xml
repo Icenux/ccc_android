@@ -349,6 +349,7 @@
     <string name="tokens_per_model">Tokens by model</string>
     <string name="tokens_total">%1$s tokens</string>
     <string name="turn_off">Turn off</string>
+    <string name="usage_limits_of">Usage limits · %1$s</string>
     <string name="usage_limits">Usage limits</string>
     <string name="usage_reserve">Usage reserve</string>
     <string name="workflow">Workflow</string>

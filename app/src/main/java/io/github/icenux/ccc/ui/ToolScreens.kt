@@ -275,6 +275,8 @@ fun AnalyticsScreen(
     onBack: () -> Unit,
     onMonth: (Int, Int) -> Unit,
     onArchive: () -> Unit,
+    /** Each account's limits (#109); null: not read (an older ccc), the default account's [usage] alone. */
+    accounts: List<io.github.icenux.ccc.data.AccountUsage>? = null,
 ) {
     Scaffold(
         topBar = { HudHeader(stringResource(R.string.analytics), null, onBack) },
@@ -282,7 +284,22 @@ fun AnalyticsScreen(
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            usage?.let { item { Section(stringResource(R.string.usage_limits)) { UsageCard(it) } } }
+            if (!accounts.isNullOrEmpty()) {
+                // One panel per account: each has its own plan and limits (#109).
+                items(accounts, key = { "usage:" + it.account.name }) { entry ->
+                    val name = entry.account.label.ifEmpty { entry.account.name }.ifEmpty { stringResource(R.string.account_inherited) }
+                    Section(stringResource(R.string.usage_limits_of, name + if (entry.isDefault) " ★" else "")) {
+                        val usage = entry.usage
+                        if (usage == null || usage.shown.isEmpty()) {
+                            Text(stringResource(R.string.usage_unknown), color = CccColors.Muted, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            val plan = usage.planName.ifEmpty { usage.plan.replaceFirstChar { it.uppercase() } }
+                            if (plan.isNotEmpty()) Text(plan, style = MaterialTheme.typography.labelMedium, color = CccColors.Dim)
+                            UsageCard(usage)
+                        }
+                    }
+                }
+            } else usage?.let { item { Section(stringResource(R.string.usage_limits)) { UsageCard(it) } } }
             if (state == null) {
                 item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 return@LazyColumn

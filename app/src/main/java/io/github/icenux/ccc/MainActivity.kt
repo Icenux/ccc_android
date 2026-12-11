@@ -135,6 +135,7 @@ private fun App(model: AppViewModel) {
     val notes by model.more.notes.collectAsStateWithLifecycle()
     val sessions by model.more.sessions.collectAsStateWithLifecycle()
     val analytics by model.more.analytics.collectAsStateWithLifecycle()
+    val accountUsage by model.more.accountUsage.collectAsStateWithLifecycle()
     val cccSettings by model.more.settings.collectAsStateWithLifecycle()
     val terminal by model.more.terminal.collectAsStateWithLifecycle()
     val notifications by model.notifications.collectAsStateWithLifecycle()
@@ -457,6 +458,7 @@ private fun App(model: AppViewModel) {
         Screen.Analytics -> AnalyticsScreen(
             state = analytics,
             usage = home.usage,
+            accounts = accountUsage,
             snackbar = snackbar,
             onBack = model::back,
             onMonth = { year, month -> model.more.loadAnalytics(year, month) },

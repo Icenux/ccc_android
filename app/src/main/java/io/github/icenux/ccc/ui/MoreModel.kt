@@ -19,6 +19,7 @@ import io.github.icenux.ccc.data.WorkflowTemplate
 import io.github.icenux.ccc.data.Workflows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -436,6 +437,21 @@ class MoreModel(
 
     fun loadAnalytics(year: Int? = null, month: Int? = null) = go { api -> _analytics.value = api.analytics(year, month) }
 
+    private val _accountUsage = MutableStateFlow<List<io.github.icenux.ccc.data.AccountUsage>?>(null)
+    /** Each Claude account's usage limits, for the Analytics (#109); null until read (or with an older ccc). */
+    val accountUsage: StateFlow<List<io.github.icenux.ccc.data.AccountUsage>?> = _accountUsage.asStateFlow()
+
+    /** Every account's limits, each as Anthropic reports them for it: an account ccc can't read shows as unknown. */
+    fun loadAccountUsage() = go { api ->
+        val accounts = runCatching { api.accounts() }.getOrNull() ?: return@go  // an older ccc: the default's alone
+        _accountUsage.value = kotlinx.coroutines.coroutineScope {
+            accounts.accounts.filter { it.kind == "claude" }.map { account ->
+                async { io.github.icenux.ccc.data.AccountUsage(account, runCatching { api.usage(account.name) }.getOrNull(),
+                    account.name == accounts.default) }
+            }.map { it.await() }
+        }
+    }
+
     fun archiveAnalytics(done: String) = go { api ->
         api.archiveAnalytics()
         say(done)
@@ -510,6 +526,7 @@ class MoreModel(
         _subagents.value = SubagentsState()
         _sessions.value = null
         _analytics.value = null
+        _accountUsage.value = null
         _settings.value = null
         _notes.value = NotesState()
     }
