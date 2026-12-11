@@ -35,6 +35,12 @@ object Elapsed {
                 start = instant(message.time)
                 end = null
                 answer = null
+            } else if (message.kind == "compact") {
+                // Compacting comes after the turn (or between them): not part of how long Claude worked (#126).
+                close()
+                start = null
+                end = null
+                answer = null
             } else {
                 instant(message.time)?.let { end = it }
                 if (message.kind == "assistant_text") answer = message.index

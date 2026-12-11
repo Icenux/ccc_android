@@ -169,6 +169,23 @@ open class ScreenshotsTest {
         ConversationScreen(conversation, home.promptPresets, home.ownGroups, false, SnackbarHostState(), conversationActions)
     }
 
+    /** Where Claude Code compacted the context: a mark, not a message of the person's (#126). */
+    @Test
+    fun conversationCompacted() {
+        val compacted = conversation.copy(
+            detail = conversation.detail!!.copy(permissions = emptyList(), queued = emptyList(), status = "idle"),
+            messages = listOf(
+                Message(0, "human", "Add rate limiting to GET /orders.", "2026-10-21T18:02:00+00:00"),
+                Message(1, "assistant_text", "Done: 60 requests a minute per API key.", "2026-10-21T18:20:00+00:00"),
+                Message(2, "compact", "", "2026-10-21T19:05:00+00:00"),
+                Message(3, "human", "Now the admin endpoints too.", "2026-10-21T19:06:00+00:00"),
+            ),
+        )
+        shot("conversation_compacted", "Now the admin endpoints too.") {
+            ConversationScreen(compacted, home.promptPresets, home.ownGroups, false, SnackbarHostState(), conversationActions)
+        }
+    }
+
     /** A message with a screenshot, sent from the app, and one Claude took and read (#113). */
     @Test
     fun conversationImages() {

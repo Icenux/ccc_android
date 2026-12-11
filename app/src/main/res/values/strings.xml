@@ -607,4 +607,5 @@
     <string name="pipeline_note">Note (optional)</string>
     <string name="image">Image</string>
     <string name="attach_image">Attach a photo or a screenshot</string>
+    <string name="context_compacted">Context compacted</string>
 </resources>

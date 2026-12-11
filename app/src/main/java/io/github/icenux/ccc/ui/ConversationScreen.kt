@@ -613,6 +613,8 @@ private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modif
             else -> Bubble(stringResource(R.string.you), ChatImages.withoutImages(message.text), shortTime(message.time), CccColors.Human,
                 modifier, end = true, images = messageImages(message))
         }
+        // Claude Code's summary after compacting the context: nobody's message, only a mark (#126).
+        "compact" -> CompactMark(shortTime(message.time), modifier)
         "assistant_text" -> Bubble(stringResource(R.string.claude), message.text, shortTime(message.time), CccColors.Claude, modifier,
             markdown = true, cursor = streaming, took = took?.let { stringResource(R.string.took_for, Elapsed.text(it)) })
         else -> ToolLine(message, modifier)
@@ -654,6 +656,18 @@ private fun Bubble(
             ChatImageRow(images)
             if (cursor) BlinkingCursor(color)
         }
+    }
+}
+
+/** Where Claude Code compacted the context: a quiet line across the chat (#126). */
+@Composable
+private fun CompactMark(time: String?, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f).height(1.dp).background(CccColors.Line))
+        Text(stringResource(R.string.context_compacted) + (time?.let { " · $it" } ?: ""),
+            style = MaterialTheme.typography.labelMedium, color = CccColors.Faint)
+        Box(Modifier.weight(1f).height(1.dp).background(CccColors.Line))
     }
 }
 

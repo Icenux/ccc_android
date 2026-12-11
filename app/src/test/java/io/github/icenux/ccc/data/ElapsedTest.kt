@@ -17,6 +17,13 @@ class ElapsedTest {
     }
 
     @Test
+    fun compactingIsNotPartOfTheTurn() {
+        // The context compacted an hour later: the answer still took 20 s (#126).
+        val messages = listOf(m(0, "human", "00:00"), m(1, "assistant_text", "00:20"), m(2, "compact", "59:00"), m(3, "human", "59:10"))
+        assertEquals(mapOf(1 to 20L), Elapsed.turns(messages, running = false))
+    }
+
+    @Test
     fun runningTurnIsLeftToTheClock() {
         val messages = listOf(m(0, "human", "00:00"), m(1, "assistant_text", "00:10"), m(2, "human", "01:00"), m(3, "assistant_text", "01:05"))
         assertEquals(mapOf(1 to 10L), Elapsed.turns(messages, running = true))
