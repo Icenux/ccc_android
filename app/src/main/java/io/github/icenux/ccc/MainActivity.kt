@@ -344,6 +344,8 @@ private fun App(model: AppViewModel) {
             ),
         )
         is Screen.Conversation -> conversation?.takeIf { it.id == screen.id }?.let {
+          // The chat's pictures come from ccc (#113).
+          io.github.icenux.ccc.ui.ProvideImages(io.github.icenux.ccc.ui.ImageSource(screen.id, model::image)) {
             ConversationScreen(
                 state = it,
                 presets = home.promptPresets,
@@ -371,8 +373,10 @@ private fun App(model: AppViewModel) {
                     answerPrompt = model::answerPrompt,
                     peekUsage = model::peekUsage,
                     connectStatusline = model::connectStatusline,
+                    sendImages = model::sendImages,
                 ),
             )
+          }
         }
         is Screen.Agents -> agents?.takeIf { it.id == screen.id }?.let {
             val more = model.more

@@ -169,6 +169,40 @@ open class ScreenshotsTest {
         ConversationScreen(conversation, home.promptPresets, home.ownGroups, false, SnackbarHostState(), conversationActions)
     }
 
+    /** A message with a screenshot, sent from the app, and one Claude took and read (#113). */
+    @Test
+    fun conversationImages() {
+        fun picture(color: Int) = android.graphics.Bitmap.createBitmap(640, 400, android.graphics.Bitmap.Config.ARGB_8888).let { bitmap ->
+            android.graphics.Canvas(bitmap).apply {
+                drawColor(color)
+                val paint = android.graphics.Paint().apply { this.color = android.graphics.Color.WHITE; textSize = 64f }
+                drawText("500 Internal Server Error", 30f, 220f, paint)
+            }
+            java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+        val sent = picture(android.graphics.Color.rgb(120, 30, 40))
+        val read = picture(android.graphics.Color.rgb(20, 60, 90))
+        val withImages = conversation.copy(
+            detail = conversation.detail!!.copy(permissions = emptyList(), queued = emptyList(), status = "idle"),
+            messages = listOf(
+                Message(0, "human", "The checkout page fails, see the screenshot.\n\n[Image: /home/user/.local/share/ccc/images/1/0a1b.png]",
+                    "2026-10-21T18:02:00+00:00"),
+                Message(1, "tool_call", "Bash: npx playwright screenshot http://localhost:3000/checkout", "2026-10-21T18:03:00+00:00"),
+                Message(2, "tool_result", "", "2026-10-21T18:03:10+00:00", images = 1),
+                Message(3, "assistant_text", "The 500 comes from the missing `TAX_RATE` setting; I added a default and the page loads again.",
+                    "2026-10-21T18:04:00+00:00"),
+            ),
+        )
+        shot("conversation_images", "TAX_RATE", act = {
+            val label = compose.activity.getString(io.github.icenux.ccc.R.string.image)
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size == 2 }
+        }) {
+            ProvideImages(ImageSource(1) { path -> if (path.contains("messages")) read else sent }) {
+                ConversationScreen(withImages, home.promptPresets, home.ownGroups, false, SnackbarHostState(), conversationActions)
+            }
+        }
+    }
+
     /** The usage window over a conversation: its account's limits and its context (#82). */
     @Test
     fun usagePeek() {

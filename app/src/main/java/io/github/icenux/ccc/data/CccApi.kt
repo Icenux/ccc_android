@@ -117,8 +117,19 @@ class CccApi(
             },
         )
 
-    suspend fun send(id: Int, text: String) {
-        post<Unit>("conversations/$id/messages", json.encodeToString(TextBody.serializer(), TextBody(text)))
+    suspend fun send(id: Int, text: String, images: List<String> = emptyList()) {
+        // Without images the body an older ccc knows.
+        val body = if (images.isEmpty()) json.encodeToString(TextBody.serializer(), TextBody(text))
+        else json.encodeToString(MessageBody.serializer(), MessageBody(text, images))
+        post<Unit>("conversations/$id/messages", body)
+    }
+
+    /** A file ccc gives as it is (a conversation's picture, ChatImages' paths), not JSON. */
+    suspend fun bytes(path: String): ByteArray = withContext(Dispatchers.IO) {
+        client.newCall(request(path).get().build()).execute().use { response ->
+            if (!response.isSuccessful) throw error(response.code, response.body.string())
+            response.body.bytes()
+        }
     }
 
     /** False when ccc had nothing to retry (the conversation was neither stopped nor waiting). */
@@ -547,6 +558,10 @@ class CccApi(
 
     @Serializable
     private data class TextBody(val text: String)
+
+    /** A message with pictures (#113): each base64, as ChatImages.encode makes them. */
+    @Serializable
+    private data class MessageBody(val text: String, val images: List<String>)
 
     @Serializable
     private data class DecisionBody(val decision: String)
