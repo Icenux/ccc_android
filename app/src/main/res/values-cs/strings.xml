@@ -386,8 +386,6 @@
     <string name="close">Zavřít</string>
     <string name="menu_section_ccc">ccc</string>
     <string name="menu_section_system">Systém</string>
-    <string name="menu_live">živě</string>
-    <string name="menu_stale">neaktuální</string>
     <string name="notifications_on_short">Oznamovat při zavření</string>
     <string name="menu_effects">Záře a animace</string>
     <string name="swipe_tabs">Přepínat karty přejetím doleva / doprava</string>
