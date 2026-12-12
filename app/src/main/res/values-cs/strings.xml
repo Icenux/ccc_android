@@ -609,4 +609,6 @@
     <string name="context_compacted">Kontext zkompaktován</string>
     <string name="bell">Upozornění</string>
     <string name="bell_empty">Nic na tebe nečeká.</string>
+    <string name="copied">Zkopírováno</string>
+    <string name="copy_message">Zkopírovat zprávu</string>
 </resources>
