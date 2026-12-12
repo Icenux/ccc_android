@@ -298,6 +298,8 @@ data class SubagentOptions(
     val access: List<SubagentChoice> = emptyList(),
     val effort: List<SubagentChoice> = emptyList(),
     val models: List<String> = emptyList(),
+    /** How each model reads ("claude-opus-5-5" → "Opus 5.5", Icenux/ccc_android#131); an older ccc sends none. */
+    @SerialName("model_labels") val modelLabels: Map<String, String> = emptyMap(),
     @SerialName("default_access") val defaultAccess: String = "read",
     @SerialName("default_effort") val defaultEffort: String = "balanced",
 )

@@ -154,6 +154,13 @@ fun SubagentsScreen(
     }
 }
 
+/**
+ * The models an agent can be given, as (value, what it reads): ccc's choices and the agent's own, each by the name
+ * ccc gives it ("claude-opus-5-5" → "Opus 5.5", #131); "" is the conversation's own model, read as [session].
+ */
+internal fun modelChoices(options: SubagentOptions?, current: String, session: String): List<Pair<String, String>> =
+    (options?.models.orEmpty() + current).distinct().map { it to (options?.modelLabels?.get(it) ?: it).ifEmpty { session } }
+
 /** Change an agent: its description, tools, model and instructions (the name and the rest of the file stay). */
 @Composable
 private fun SubagentEditDialog(agent: Subagent, options: SubagentOptions?, actions: SubagentsActions) {
@@ -162,7 +169,7 @@ private fun SubagentEditDialog(agent: Subagent, options: SubagentOptions?, actio
     var model by rememberSaveable(agent.name, agent.version) { mutableStateOf(agent.model) }
     var prompt by rememberSaveable(agent.name, agent.version) { mutableStateOf(agent.prompt) }
     val session = stringResource(R.string.subagent_model_session)
-    val models = (options?.models.orEmpty() + agent.model).distinct().map { it to it.ifEmpty { session } }
+    val models = modelChoices(options, agent.model, session)
     AlertDialog(
         onDismissRequest = actions.closeEdit,
         title = { Text(agent.name) },
