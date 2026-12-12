@@ -51,6 +51,12 @@ object HudIcons {
         moveTo(13f, 3f); lineTo(5f, 13.5f); lineTo(11f, 13.5f); lineTo(10f, 21f); lineTo(19f, 9.5f); lineTo(13f, 9.5f); close()
     }
 
+    /** Two sheets, one over the other: copy (#139). */
+    val Copy = icon("Copy") {
+        box(9f, 9f, 20f, 20f)
+        moveTo(15f, 5f); lineTo(15f, 4f); lineTo(4f, 4f); lineTo(4f, 15f); lineTo(5f, 15f)
+    }
+
     val More = icon("More", width = 2.6f) { dot(5f, 12f); dot(12f, 12f); dot(19f, 12f) }
 
     val Shield = icon("Shield") {

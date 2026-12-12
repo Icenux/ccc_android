@@ -611,4 +611,6 @@
     <string name="context_compacted">Context compacted</string>
     <string name="bell">Notifications</string>
     <string name="bell_empty">Nothing waits for you.</string>
+    <string name="copied">Copied</string>
+    <string name="copy_message">Copy the message</string>
 </resources>

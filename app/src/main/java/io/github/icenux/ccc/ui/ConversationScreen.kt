@@ -195,6 +195,16 @@ fun ConversationScreen(
     // Claude is busy (and not stopped on an approval): the screen shows it moving.
     val working = detail?.state == ConversationStatus.RUNNING && detail.permissions.isEmpty() && state.prompt == null
     val list = rememberLazyListState()
+    // A whole message to the clipboard (#139): selecting a part of one works too, but the chat refreshes under it.
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
+    val copiedText = stringResource(R.string.copied)
+    val copy: (String) -> Unit = { text ->
+        sendScope.launch {
+            clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("ccc", text)))
+            // Android 13 and newer show their own note of what was copied.
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) snackbar.showSnackbar(copiedText)
+        }
+    }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // reverseLayout: item 0 is the newest, at the bottom. New messages scroll into view only while the reader
     // is at the bottom; whoever scrolled up to read is left where they are. "At the bottom" is noted when a
@@ -427,7 +437,7 @@ fun ConversationScreen(
             items(state.messages.reversed().filterNot { it.kind == "human" && commandLine(it.text) == CommandLine.Hidden },
                 key = { it.index }) { message ->
                 val streaming = message.index == newest && message.kind == "assistant_text" && detail?.state == ConversationStatus.RUNNING
-                MessageItem(message, streaming, took[message.index], Modifier.animateItem())
+                MessageItem(message, streaming, took[message.index], Modifier.animateItem(), copy)
             }
             if (detail != null && state.messages.isEmpty() && detail.queued.isEmpty()) {
                 item(key = "empty") {
@@ -617,8 +627,10 @@ private fun CommandOutput(text: String, modifier: Modifier) {
             Box(Modifier.width(2.dp).heightIn(min = 16.dp).background(CccColors.Line))
             Spacer(Modifier.width(8.dp))
             Column {
-                Text(text, fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted,
-                    maxLines = if (open) Int.MAX_VALUE else COMMAND_OUTPUT_LINES, overflow = TextOverflow.Ellipsis)
+                SelectionContainer {
+                    Text(text, fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted,
+                        maxLines = if (open) Int.MAX_VALUE else COMMAND_OUTPUT_LINES, overflow = TextOverflow.Ellipsis)
+                }
                 if (long) {
                     Text(stringResource(if (open) R.string.command_show_less else R.string.command_show_all), style = MaterialTheme.typography.labelSmall,
                         color = CccColors.Cyan, modifier = Modifier.padding(top = 2.dp))
@@ -708,7 +720,7 @@ private fun Header(detail: io.github.icenux.ccc.data.ConversationDetail) {
 }
 
 @Composable
-private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modifier: Modifier) {
+private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modifier: Modifier, copy: (String) -> Unit = {}) {
     when (message.kind) {
         // A slash command and what it printed (#132); from an older ccc they come as the person's message, in tags.
         "command" -> CommandChip(message.text, shortTime(message.time), modifier)
@@ -717,12 +729,12 @@ private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modif
             is CommandLine.Ran -> CommandChip(command.text, shortTime(message.time), modifier)
             is CommandLine.Output -> CommandOutput(command.text, modifier)
             else -> Bubble(stringResource(R.string.you), ChatImages.withoutImages(message.text), shortTime(message.time), CccColors.Human,
-                modifier, end = true, images = messageImages(message))
+                modifier, end = true, images = messageImages(message), copy = copy)
         }
         // Claude Code's summary after compacting the context: nobody's message, only a mark (#126).
         "compact" -> CompactMark(shortTime(message.time), modifier)
         "assistant_text" -> Bubble(stringResource(R.string.claude), message.text, shortTime(message.time), CccColors.Claude, modifier,
-            markdown = true, cursor = streaming, took = took?.let { stringResource(R.string.took_for, Elapsed.text(it)) })
+            markdown = true, cursor = streaming, took = took?.let { stringResource(R.string.took_for, Elapsed.text(it)) }, copy = copy)
         else -> ToolLine(message, modifier)
     }
 }
@@ -731,7 +743,7 @@ private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modif
 private fun Bubble(
     who: String, text: String, time: String?, color: androidx.compose.ui.graphics.Color, modifier: Modifier, end: Boolean = false,
     markdown: Boolean = false, cursor: Boolean = false, took: String? = null, mono: Boolean = false,
-    images: List<String> = emptyList(),
+    images: List<String> = emptyList(), copy: ((String) -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(6.dp)
     Box(modifier.fillMaxWidth(), contentAlignment = if (end) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -752,6 +764,13 @@ private fun Bubble(
                 took?.let {
                     Spacer(Modifier.width(8.dp))
                     Text("· $it", style = MaterialTheme.typography.labelMedium, color = CccColors.Faint)
+                }
+                if (copy != null && text.isNotBlank() && !cursor) {
+                    Spacer(Modifier.weight(1f))
+                    val label = stringResource(R.string.copy_message)
+                    Icon(HudIcons.Copy, label, tint = CccColors.Faint,
+                        modifier = Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(onClickLabel = label) { copy(text) }
+                            .padding(7.dp))
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -828,20 +847,26 @@ private fun ToolLine(message: Message, modifier: Modifier) {
         verticalAlignment = Alignment.Top,
     ) {
         Text(if (call) "⚙" else "↳", color = CccColors.Faint, modifier = Modifier.width(24.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = CccFonts.Mono,
-            color = CccColors.Dim,
-            maxLines = if (open) Int.MAX_VALUE else PREVIEW_LINES,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // Open, its text can be selected (#139); folded, a tap opens it.
+        if (open) SelectionContainer { ToolText(text, open) } else ToolText(text, open)
     }
     // A picture the tool gave back (a screenshot Claude took and read): shown, not only named (#113).
     ChatImageRow(messageImages(message.copy(text = "")), Modifier.padding(start = 28.dp))
     }
 }
 
+
+@Composable
+private fun ToolText(text: String, open: Boolean) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        fontFamily = CccFonts.Mono,
+        color = CccColors.Dim,
+        maxLines = if (open) Int.MAX_VALUE else PREVIEW_LINES,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** "Claude is working" with three dots that jump one after another — under the newest message. */
 @Composable
