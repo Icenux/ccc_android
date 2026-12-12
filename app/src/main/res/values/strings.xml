@@ -500,6 +500,11 @@
     <string name="slash_rewind">Rewind the conversation or code</string>
     <string name="slash_export">Export the conversation</string>
     <string name="slash_todos">The task list</string>
+    <string name="slash_btw">Ask aside, without interrupting Claude\'s work</string>
+    <string name="slash_unknown">Claude Code doesn\'t offer /%1$s here: it would only answer that.</string>
+    <string name="command_ran">Command</string>
+    <string name="command_show_all">Show all</string>
+    <string name="command_show_less">Show less</string>
     <string name="remote_control_help">Also steerable from the Claude app and claude.ai (claude --remote-control).</string>
     <string name="auto_continue_help">When the 5-hour or weekly limit is used up, ccc carries on by itself after it resets.</string>
     <string name="worktree">Own git worktree</string>

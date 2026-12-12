@@ -497,6 +497,11 @@
     <string name="slash_doctor">Zkontrolovat instalaci</string>
     <string name="slash_rewind">Vrátit konverzaci nebo kód zpět</string>
     <string name="slash_export">Exportovat konverzaci</string>
+    <string name="slash_btw">Otázka bokem, aniž by Claude přestal pracovat</string>
+    <string name="slash_unknown">Claude Code tady /%1$s nenabízí, jen by to odpověděl.</string>
+    <string name="command_ran">Příkaz</string>
+    <string name="command_show_all">Zobrazit vše</string>
+    <string name="command_show_less">Zobrazit méně</string>
     <string name="slash_todos">Seznam úkolů</string>
     <string name="remote_control_help">Jde řídit i z aplikace Claude a z claude.ai (claude --remote-control).</string>
     <string name="auto_continue_help">Po vyčerpání 5hodinového nebo týdenního limitu ccc po jeho resetu pokračuje samo.</string>

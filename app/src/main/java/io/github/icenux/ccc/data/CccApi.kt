@@ -174,6 +174,9 @@ class CccApi(
     /** Files of the conversation's folder for an @-mention, best first. */
     suspend fun files(id: Int, text: String): List<String> = get("conversations/$id/files", mapOf("q" to text))
 
+    /** The slash commands a message of the conversation can use, as its Claude Code names them (#132). */
+    suspend fun slashCommands(id: Int): SlashCommandList = get("conversations/$id/commands")
+
     suspend fun waiting(): List<Waiting> = get("waiting")
 
     suspend fun promptPresets(): List<PromptPreset> = get("prompt-presets")

@@ -62,6 +62,9 @@ import io.github.icenux.ccc.data.SlashCommands
 import io.github.icenux.ccc.data.commandLine
 import io.github.icenux.ccc.data.mentionAt
 import io.github.icenux.ccc.data.slashQuery
+import io.github.icenux.ccc.data.SlashCommand
+import io.github.icenux.ccc.data.SlashHint
+import io.github.icenux.ccc.data.slashHint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -139,6 +142,8 @@ class ConversationActions(
     val sendImages: (String, List<String>, () -> Unit) -> Unit = { _, _, _ -> },
     /** A picture of the conversation from ccc, by its path (ChatImages); null when it can't be had. */
     val image: suspend (String) -> ByteArray? = { null },
+    /** Load the conversation's slash commands (once; when "/" is typed, #132). */
+    val loadCommands: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -304,12 +309,16 @@ fun ConversationScreen(
                     draft = TextFieldValue(text, TextRange(text.length))
                     actions.mention(null)
                 }
+                val commanding = draft.text.startsWith("/")
+                LaunchedEffect(commanding) { if (commanding) actions.loadCommands() }
+                val commands = state.commands
                 slashQuery(draft.text)?.let { query ->
-                    SlashMenu(SlashCommands.matching(query)) { command ->
+                    SlashMenu(SlashCommands.matching(commands?.commands.orEmpty(), query)) { command ->
                         val text = "/${command.name} "
                         draft = TextFieldValue(text, TextRange(text.length))
                     }
                 }
+                commands?.let { slashHint(draft.text, it) }?.let { hint -> SlashHintLine(hint) }
                 if (presets.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
@@ -500,9 +509,8 @@ private fun Mentions(files: List<String>, onPick: (String) -> Unit) {
 
 /** The commands that fit what follows the slash, each with what it does. */
 @Composable
-private fun SlashMenu(commands: List<io.github.icenux.ccc.data.SlashCommand>, onPick: (io.github.icenux.ccc.data.SlashCommand) -> Unit) {
+private fun SlashMenu(commands: List<SlashCommand>, onPick: (SlashCommand) -> Unit) {
     if (commands.isEmpty()) return
-    val context = androidx.compose.ui.platform.LocalContext.current
     Card(
         Modifier.fillMaxWidth().padding(bottom = 4.dp).heightIn(max = 240.dp),
         colors = CardDefaults.cardColors(containerColor = CccColors.Surface),
@@ -510,20 +518,117 @@ private fun SlashMenu(commands: List<io.github.icenux.ccc.data.SlashCommand>, on
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             commands.forEach { command ->
-                val hint = context.resources.getIdentifier("slash_${command.name}", "string", context.packageName)
-                    .takeIf { it != 0 }?.let { context.getString(it) }.orEmpty()
-                Row(
-                    Modifier.fillMaxWidth().clickable { onPick(command) }.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("/${command.name}", fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall, color = CccColors.Cyan)
-                    Spacer(Modifier.width(10.dp))
-                    Text(hint, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.fillMaxWidth().clickable { onPick(command) }.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                    CommandUsage(command)
+                    val about = commandDescription(command)
+                    if (about.isNotEmpty()) {
+                        Text(about, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
     }
 }
+
+/** "/btw <question>": the command as typed, then what goes after it (as Claude Code describes it), and its aliases. */
+@Composable
+private fun CommandUsage(command: SlashCommand, typed: String = command.name) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("/$typed", fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall, color = CccColors.Cyan)
+        if (command.argumentHint.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(command.argumentHint, fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall,
+                color = CccColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+        val aliases = (listOf(command.name) + command.aliases).filterNot { it == typed }
+        if (aliases.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(aliases.joinToString(" ") { "/$it" }, style = MaterialTheme.typography.labelSmall, color = CccColors.Faint, maxLines = 1)
+        }
+    }
+}
+
+/** What a command does: the app's own words for the commands it knows (translated), else Claude Code's. */
+@Composable
+private fun commandDescription(command: SlashCommand): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val own = context.resources.getIdentifier("slash_${command.name.replace('-', '_')}", "string", context.packageName)
+    return if (own != 0) stringResource(own) else command.description
+}
+
+/** Under the message box while a command's arguments are written: how it is used, or that Claude Code lacks it. */
+@Composable
+private fun SlashHintLine(hint: SlashHint) {
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp)) {
+        when (hint) {
+            is SlashHint.Usage -> {
+                CommandUsage(hint.command, hint.typedName)
+                val about = commandDescription(hint.command)
+                if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            is SlashHint.Unknown -> Text(stringResource(R.string.slash_unknown, hint.name), style = MaterialTheme.typography.bodySmall,
+                color = CccColors.Amber)
+        }
+    }
+}
+
+/** A slash command the person ran ("/model opus", any command, #132): as typed, on their side, not a message. */
+@Composable
+private fun CommandChip(text: String, time: String?, modifier: Modifier) {
+    val shape = RoundedCornerShape(6.dp)
+    val label = stringResource(R.string.command_ran)
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Row(
+            Modifier
+                .clip(shape)
+                .background(CccColors.Surface, shape)
+                .border(1.dp, CccColors.Human.copy(alpha = 0.6f), shape)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .semantics { contentDescription = "$label $text" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("❯", fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall, color = CccColors.Faint)
+            Spacer(Modifier.width(6.dp))
+            Text(text, fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall, color = CccColors.Cyan,
+                modifier = Modifier.weight(1f, fill = false))
+            time?.let {
+                Spacer(Modifier.width(8.dp))
+                Text(it, style = MaterialTheme.typography.labelSmall, color = CccColors.Faint)
+            }
+        }
+    }
+}
+
+/** What a command printed: plain, under the command; a long output folds to its first lines until tapped. */
+@Composable
+private fun CommandOutput(text: String, modifier: Modifier) {
+    var open by rememberSaveable(text) { mutableStateOf(false) }
+    val long = text.lines().size > COMMAND_OUTPUT_LINES
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp)
+            .then(if (long) Modifier.clickable { open = !open } else Modifier),
+    ) {
+        Text(stringResource(R.string.command_output), style = MaterialTheme.typography.labelSmall, color = CccColors.Faint)
+        Row(Modifier.padding(top = 2.dp)) {
+            Box(Modifier.width(2.dp).heightIn(min = 16.dp).background(CccColors.Line))
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(text, fontFamily = CccFonts.Mono, style = MaterialTheme.typography.bodySmall, color = CccColors.Muted,
+                    maxLines = if (open) Int.MAX_VALUE else COMMAND_OUTPUT_LINES, overflow = TextOverflow.Ellipsis)
+                if (long) {
+                    Text(stringResource(if (open) R.string.command_show_less else R.string.command_show_all), style = MaterialTheme.typography.labelSmall,
+                        color = CccColors.Cyan, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+    }
+}
+
+private const val COMMAND_OUTPUT_LINES = 8
 
 /** A new name for the conversation (as F2 in the TUI). */
 @Composable
@@ -605,11 +710,12 @@ private fun Header(detail: io.github.icenux.ccc.data.ConversationDetail) {
 @Composable
 private fun MessageItem(message: Message, streaming: Boolean, took: Long?, modifier: Modifier) {
     when (message.kind) {
+        // A slash command and what it printed (#132); from an older ccc they come as the person's message, in tags.
+        "command" -> CommandChip(message.text, shortTime(message.time), modifier)
+        "command_output" -> CommandOutput(message.text, modifier)
         "human" -> when (val command = commandLine(message.text)) {
-            is CommandLine.Ran -> Bubble(stringResource(R.string.you), command.text, shortTime(message.time), CccColors.Human, modifier,
-                end = true, mono = true)
-            is CommandLine.Output -> Bubble(stringResource(R.string.command_output), command.text, shortTime(message.time), CccColors.Muted,
-                modifier, mono = true)
+            is CommandLine.Ran -> CommandChip(command.text, shortTime(message.time), modifier)
+            is CommandLine.Output -> CommandOutput(command.text, modifier)
             else -> Bubble(stringResource(R.string.you), ChatImages.withoutImages(message.text), shortTime(message.time), CccColors.Human,
                 modifier, end = true, images = messageImages(message))
         }

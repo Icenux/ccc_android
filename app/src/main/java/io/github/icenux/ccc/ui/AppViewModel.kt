@@ -165,6 +165,8 @@ data class ConversationState(
     val sending: Boolean = false,
     /** Files for the @-mention being typed. */
     val mentions: List<String> = emptyList(),
+    /** The slash commands it can use, loaded when "/" is first typed (#132); null: not loaded yet. */
+    val commands: io.github.icenux.ccc.data.SlashCommandList? = null,
     /** A question Claude Code asks in its terminal (not an approval of ccc's), read from the screen. */
     val prompt: io.github.icenux.ccc.data.TerminalPrompt? = null,
     /** The quick look at the tokens (its account's limits, the context), loaded when opened; null: not opened. */
@@ -1430,6 +1432,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun usePreset(preset: PromptPreset, insert: (String) -> Unit) {
         if (preset.sendNow) send(preset.text) {} else insert(preset.text)
     }
+
+    /** The conversation's slash commands, once (#132): an older ccc that has no list gets the usual few. */
+    fun loadCommands() {
+        val state = _conversation.value ?: return
+        val client = api ?: return
+        if (state.commands != null || loadingCommands?.isActive == true) return
+        loadingCommands = viewModelScope.launch {
+            val listed = try {
+                client.slashCommands(state.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                // 404: a ccc without the list. Anything else (offline): asked again at the next "/".
+                if (e.code == 404) io.github.icenux.ccc.data.SlashCommands.OLDER_CCC else return@launch
+            } catch (e: java.io.IOException) {
+                return@launch
+            }
+            _conversation.update { if (it?.id == state.id && it.commands == null) it.copy(commands = listed) else it }
+        }
+    }
+
+    private var loadingCommands: kotlinx.coroutines.Job? = null
 
     /** Offer files for the @-mention being typed (null: none being typed). */
     fun mention(query: String?) {
