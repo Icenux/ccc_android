@@ -268,24 +268,38 @@ open class ScreenshotsTest {
         )
     }
 
+    /** Slash commands in the chat (#132): each one as typed, what it printed under it — not the person's messages. */
     @Test
     fun slashCommands() = shot("slash_commands", "/model opus") {
-        val ran = "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>"
         ConversationScreen(
             conversation.copy(messages = conversation.messages + listOf(
-                Message(5, "human", "<local-command-caveat>Caveat: not a request</local-command-caveat>", "2026-10-21T18:14:00+00:00"),
-                Message(6, "human", ran, "2026-10-21T18:14:00+00:00"),
-                Message(7, "human", "<local-command-stdout>Set model to opus</local-command-stdout>", "2026-10-21T18:14:00+00:00"),
+                Message(5, "command", "/model opus", "2026-10-21T18:14:00+00:00"),
+                Message(6, "command_output", "Set model to Opus 5.5", "2026-10-21T18:14:00+00:00"),
+                Message(7, "command", "/context", "2026-10-21T18:15:00+00:00"),
+                Message(8, "command_output", "Context Usage\nModel: claude-opus-5-5\nTokens: 12.6k / 1m (1%)\n\nSystem prompt  3.1k\n" +
+                    "System tools  8.2k\nMemory files  0.9k\nMessages  0.4k\nFree space  987.4k", "2026-10-21T18:15:00+00:00"),
+                Message(9, "human", "Now the admin endpoints too.", "2026-10-21T18:16:00+00:00"),
             )),
             home.promptPresets, home.ownGroups, false, SnackbarHostState(), conversationActions,
         )
     }
 
+    /** "/co": the conversation's commands as Claude Code names them, with what goes after each (#132). */
     @Test
     fun slashMenu() = shot("slash_menu", "Rate limiting added", act = {
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("/co")
     }) {
-        ConversationScreen(conversation, home.promptPresets, home.ownGroups, false, SnackbarHostState(), conversationActions)
+        ConversationScreen(conversation.copy(commands = slashList), home.promptPresets, home.ownGroups, false, SnackbarHostState(),
+            conversationActions)
+    }
+
+    /** "/btw " being written: how the command is used, under the message box (#132). */
+    @Test
+    fun slashHint() = shot("slash_hint", "Rate limiting added", act = {
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("/btw ")
+    }) {
+        ConversationScreen(conversation.copy(commands = slashList), home.promptPresets, home.ownGroups, false, SnackbarHostState(),
+            conversationActions)
     }
 
     @Test
@@ -764,6 +778,16 @@ open class ScreenshotsTest {
             run = digestRun,
         )
         val listActions = ConversationsActions({}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
+        val slashList = io.github.icenux.ccc.data.SlashCommandList(listOf(
+            io.github.icenux.ccc.data.SlashCommand("btw", "Ask a side question without interrupting Claude's work", "<question>"),
+            io.github.icenux.ccc.data.SlashCommand("code-review", "Review the current diff or a PR for bugs",
+                "[low|medium|high] [<pr#>|<branch>]", listOf("review")),
+            io.github.icenux.ccc.data.SlashCommand("compact", "Free up context by summarizing the conversation so far",
+                "<optional custom summarization instructions>"),
+            io.github.icenux.ccc.data.SlashCommand("config", "Set a setting by key", "key=value", listOf("settings")),
+            io.github.icenux.ccc.data.SlashCommand("context", "Show current context usage"),
+            io.github.icenux.ccc.data.SlashCommand("usage", "Show session cost, plan usage", aliases = listOf("cost", "stats")),
+        ), fromClaude = true)
         val conversationActions = ConversationActions(
             {}, { _, _ -> }, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
         )

@@ -376,6 +376,7 @@ private fun App(model: AppViewModel) {
                     peekUsage = model::peekUsage,
                     connectStatusline = model::connectStatusline,
                     sendImages = model::sendImages,
+                    loadCommands = model::loadCommands,
                 ),
             )
           }

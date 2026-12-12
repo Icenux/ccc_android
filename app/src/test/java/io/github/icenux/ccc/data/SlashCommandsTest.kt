@@ -15,11 +15,40 @@ class SlashCommandsTest {
         assertNull(slashQuery(""))
     }
 
+    private val list = SlashCommandList(listOf(
+        SlashCommand("compact", "Free up context", "<instructions>"),
+        SlashCommand("context", "Show current context usage"),
+        SlashCommand("usage", "Show plan usage", aliases = listOf("cost")),
+        SlashCommand("btw", "Ask aside", "<question>"),
+    ), fromClaude = true)
+
     @Test
-    fun `commands are matched by their start`() {
-        assertEquals(setOf("compact", "context", "cost", "config"), SlashCommands.matching("co").map { it.name }.toSet())
-        assertTrue(SlashCommands.matching("zzz").isEmpty())
-        assertEquals(SlashCommands.ALL, SlashCommands.matching(""))
+    fun `commands are matched by their name first, then by an alias`() {
+        assertEquals(listOf("compact", "context", "usage"), SlashCommands.matching(list.commands, "co").map { it.name })
+        assertTrue(SlashCommands.matching(list.commands, "zzz").isEmpty())
+        assertEquals(list.commands, SlashCommands.matching(list.commands, ""))
+        assertEquals("usage", SlashCommands.find(list.commands, "COST")?.name)
+    }
+
+    @Test
+    fun `while the arguments are written, the hint says how the command is used or that Claude Code lacks it`() {
+        assertNull(slashHint("/bt", list))  // the name is still being typed: the menu shows
+        assertEquals(SlashHint.Usage(list.commands[3], "btw"), slashHint("/btw ", list))
+        assertEquals(SlashHint.Usage(list.commands[2], "cost"), slashHint("/cost now", list))
+        assertEquals(SlashHint.Unknown("nope"), slashHint("/nope x", list))
+        assertNull(slashHint("/nope x", list.copy(fromClaude = false)))  // only a guess: it may exist
+        assertNull(slashHint("/usr/bin is a folder", list.copy(commands = emptyList())))
+        assertNull(slashHint("hello /btw x", list))
+    }
+
+    @Test
+    fun `ccc's list reads with what goes after each command`() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val read = json.decodeFromString<SlashCommandList>(
+            """{"commands": [{"name": "model", "description": "Set the AI model", "argument_hint": "<model>", "aliases": ["m"],
+               "new_field": 1}], "from_claude": true}""",
+        )
+        assertEquals(SlashCommandList(listOf(SlashCommand("model", "Set the AI model", "<model>", listOf("m"))), true), read)
     }
 
     @Test
