@@ -34,20 +34,22 @@ class ChatImagesTest {
 
     @Test
     fun `the chat shows the pictures of a message, not their lines`() {
-        val asked = mutableListOf<String>()
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
         val png = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).let { bitmap ->
             java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         }
         compose.setContent {
             CccTheme {
-                ProvideImages(ImageSource(1) { path -> asked += path; png }) {
+                ProvideImages(ImageSource(1) { path -> asked.add(path); png }) {
                     ChatImageRow(listOf(ChatImages.sentPath(1, "ab.png"), ChatImages.messagePath(1, 0, 0)))
                 }
             }
         }
-        compose.waitForIdle()
-        assertEquals(2, compose.onAllNodesWithContentDescription(compose.activity.getString(R.string.image)).fetchSemanticsNodes().size)
-        assertEquals(listOf("conversations/1/images/ab.png", "conversations/1/messages/0/images/0"), asked.sorted())
+        // The pictures are decoded off the main thread: waitForIdle alone may look before they are shown.
+        val pictures = { compose.onAllNodesWithContentDescription(compose.activity.getString(R.string.image)).fetchSemanticsNodes().size }
+        compose.waitUntil(10_000) { pictures() == 2 }
+        assertEquals(2, pictures())
+        assertEquals(listOf("conversations/1/images/ab.png", "conversations/1/messages/0/images/0"), synchronized(asked) { asked.sorted() })
         Message(0, "human", text).let { assertEquals(2, ChatImages.names(it.text).size) }
         compose.onNodeWithText("[Image:", substring = true).assertDoesNotExist()
     }
