@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
@@ -364,6 +366,21 @@ open class ScreenshotsTest {
     @Test
     fun pipeline_run_off() = shot("pipeline_run_off", "skip-permissions") {
         PipelineScreen(pipelinesState.copy(list = pipelinesState.list!!.map { it.copy(canRun = false) }), "digest", SnackbarHostState(), PipelinesActions({}))
+    }
+
+    /** An agent's model: Anthropic's models with their versions, by name (#131). */
+    @Test
+    fun subagent_models() {
+        val labels = linkedMapOf("claude-opus-5-5" to "Opus 5.5", "claude-opus-4-8" to "Opus 4.8", "claude-sonnet-5-5" to "Sonnet 5.5",
+            "claude-haiku-5-5" to "Haiku 5.5", "claude-haiku-4-5-20251001" to "Haiku 4.5", "claude-fable-5-2" to "Fable 5.2")
+        val options = subagentsState.options!!.copy(models = listOf("", "inherit") + labels.keys, modelLabels = labels)
+        shot("subagent_models", "Sonnet 5.5") {
+            Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001").forEach { model ->
+                    Picker("Model", model, modelChoices(options, model, "Same as the conversation")) {}
+                }
+            }
+        }
     }
 
     @Test
