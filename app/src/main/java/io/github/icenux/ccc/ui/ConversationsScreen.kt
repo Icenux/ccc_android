@@ -128,6 +128,8 @@ class ConversationsActions(
     val enableRoutine: (Int, Boolean) -> Unit = { _, _ -> },
     /** The archive's notes half (#129); null: none (a restricted device has no notes). */
     val archiveNotes: (() -> Unit)? = null,
+    /** The limits (the bell's "limit reached", #130); null: none (a restricted device has no Analytics). */
+    val openAnalytics: (() -> Unit)? = null,
 )
 
 private val MARKERS = listOf(ListFilter.WORKING, ListFilter.APPROVAL, ListFilter.ERROR, ListFilter.UNSEEN)
@@ -207,9 +209,12 @@ fun ConversationsScreen(
             val close = { popup = null; actions.search("") }
             SearchPopup(search, actions.search, onOpen = { close(); actions.open(it) }, onDismiss = close)
         }
-        HomePopup.APPROVALS -> ApprovalsPopup(
-            state.permissions, actions.decide,
-            onOpen = { popup = null; actions.open(it) }, onDismiss = { popup = null },
+        HomePopup.APPROVALS -> NotificationsPopup(
+            bellItems(state), actions.decide,
+            onOpen = { popup = null; actions.open(it) },
+            onLimits = actions.openAnalytics?.let { open -> { popup = null; open() } },
+            onUpdate = { popup = null; actions.tab(HomeTab.DASHBOARD) },
+            onDismiss = { popup = null },
         )
         null -> Unit
     }
@@ -217,12 +222,23 @@ fun ConversationsScreen(
 
 private enum class HomePopup { SEARCH, APPROVALS }
 
+/** What the bell lists for [state] (#130). */
+internal fun bellItems(state: HomeState) = io.github.icenux.ccc.data.Bell.items(
+    state.permissions, state.questions, state.waiting, state.usage, state.status?.pendingUpdate,
+)
+
+/** The bell: how many things wait for you, red when one of them is urgent (#130). */
 @Composable
 private fun ApprovalsBell(state: HomeState, onClick: () -> Unit) {
+    val items = bellItems(state)
     FrameIconButton(onClick) {
         BadgedBox(badge = {
-            if (state.permissions.isNotEmpty()) Badge(containerColor = CccColors.Red) { Text(state.permissions.size.toString()) }
-        }) { Icon(Icons.Filled.Notifications, stringResource(R.string.approvals), tint = CccColors.Dim) }
+            if (items.isNotEmpty()) {
+                val urgent = io.github.icenux.ccc.data.Bell.urgent(items)
+                Badge(containerColor = if (urgent) CccColors.Red else CccColors.Cyan,
+                    contentColor = if (urgent) androidx.compose.ui.graphics.Color.White else CccColors.Background) { Text(items.size.toString()) }
+            }
+        }) { Icon(Icons.Filled.Notifications, stringResource(R.string.bell), tint = CccColors.Dim) }
     }
 }
 

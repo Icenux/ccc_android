@@ -282,6 +282,13 @@ class WatchService : Service() {
             sync(context)
         }
 
+        /** The conversation is open in the app: its "finished" alert is read, out of the shade (#130). */
+        fun seen(context: Context, conversationId: Int) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val tag = "w:$conversationId:${AlertKind.DONE}"
+            manager.activeNotifications?.filter { it.id == ALERT_ID && it.tag == tag }?.forEach { manager.cancel(it.tag, it.id) }
+        }
+
         /**
          * Takes every alert out of the shade and forgets which were shown: they are of the ccc used before. One
          * left there offered Allow for a command of that ccc while the app already talked to another one.

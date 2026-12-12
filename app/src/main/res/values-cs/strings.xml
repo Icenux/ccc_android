@@ -602,4 +602,6 @@
     <string name="image">Obrázek</string>
     <string name="attach_image">Přiložit fotku nebo screenshot</string>
     <string name="context_compacted">Kontext zkompaktován</string>
+    <string name="bell">Upozornění</string>
+    <string name="bell_empty">Nic na tebe nečeká.</string>
 </resources>

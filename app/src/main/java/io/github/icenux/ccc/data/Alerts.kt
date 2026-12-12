@@ -89,7 +89,7 @@ object Alerts {
      * account now ([Usage.applying] — a model's own limit too, and none that Anthropic lists but doesn't apply).
      * With usage credits the account goes on past them, so nothing is out (as ccc's limits.exhausted_until).
      */
-    private fun exhausted(usage: Usage?): List<Alert> {
+    internal fun exhausted(usage: Usage?): List<Alert> {
         if (usage == null || usage.credits) return emptyList()
         return usage.applying.filter { it.percent >= 100.0 }.map { limit ->
             val window = when {
